@@ -300,7 +300,9 @@ void MPMFEMBlockFSI::CalFSIForce() {
                 double dsfi3 = dsf[ni][2];
                 // --- Interface funtion ---
                 phi_k += sfi * this->fluid_.nphi[nid];
-                for (int d = 0; d < 3; ++d) { grad_phi[d] += dsf[ni][d] * this->solid_.nphi[nid]; }
+                // Indicator of the constrained set, so the full constraint reaction reaches the solid.
+                const double chi = (this->solid_.nphi[nid] > this->phi_cut) ? 1.0e0 : 0.0e0;
+                for (int d = 0; d < 3; ++d) { grad_phi[d] += dsf[ni][d] * chi; }
                 // --- Pressure ---
                 pres_k += sfi * this->fluid_.npres_k[nid];
                 // --- Gradient of velocity ---
