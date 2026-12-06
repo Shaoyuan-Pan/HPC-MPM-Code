@@ -9,7 +9,7 @@ nodes.
 
 - Fluid side: the solid interface velocity is imposed as a Dirichlet condition.
 - Solid side: the fluid stress enters as a nodal force, plus an added-mass term.
-- The interface velocity is relaxed with depth-one Anderson acceleration.
+- The interface velocity is relaxed with depth-two Anderson acceleration.
 
 Each sub-solver keeps its own linear system: fluid `NS_` (FEM, 4 components)
 and solid `SM_` (3 components). There is no monolithic matrix; compare the
@@ -58,7 +58,7 @@ for block_it = 0 .. max_block_iter
     CalFSIForce()                           // added mass and fluid stress force on the solid
     solid_.SolveSolid(ts)                   // Newton with the FSISolid overrides
     v_s = solid endpoint velocity from the displacement increment
-    Anderson_relaxation_M1(...)             // update the imposed interface velocity
+    Anderson_relaxation_M2(...)             // update the imposed interface velocity
     residual of v_s - v_f on the interface; converged -> break
     block_it == max_block_iter -> MPI_Abort
 fluid_.CommitNodalSolution()                // naccel, nvel, npres <- n+1, once per step
@@ -105,9 +105,22 @@ lambda = 0.5 on the first iteration
 v_bar  = v_s - lambda * (v_s - v_s,old)
 ```
 
-`Aitken_relaxation` (coefficient clamped to 0.05..0.8) and
-`Anderson_relaxation_M2` (depth two) are kept in `block_fsi.cpp` as commented
-alternatives.
+`Anderson_relaxation_M2` is the active scheme. It uses the two latest residual
+differences, `dR0 = R_k - R_k-1` and `dR1 = R_k-1 - R_k-2`:
+
+```text
+iteration 0:  lambda1 = 0.5, lambda2 = 0
+iteration 1:  lambda1 = (dR0 . R) / (dR0 . dR0), lambda2 = 0      (as depth one)
+iteration 2+: [lambda1 lambda2] solves the 2x2 least-squares system of dR0, dR1;
+              falls back to the one-term secant when it is nearly singular
+v_bar = v_s - lambda1 * (v_s - v_s,old) - lambda2 * (v_s,old - v_s,older)
+```
+
+`v_s,older` starts equal to `v_s,old`. Depth one (`Anderson_relaxation_M1`)
+could cycle near the 1e-7 tolerance and hit `max_block_iter` (beam runs MS1,
+MS2, MS3); depth two passed the same step in 9 iterations.
+`Anderson_relaxation_M1` and `Aitken_relaxation` (coefficient clamped to
+0.05..0.8) are kept in `block_fsi.cpp` as commented alternatives.
 
 `CalFSIResidual` measures `v_s - v_f` on the interface nodes:
 `rkr = sqrt(sum dr^2 dbc)` and `rms = sqrt(sum dr^2 dbc / n_intf)`, with the

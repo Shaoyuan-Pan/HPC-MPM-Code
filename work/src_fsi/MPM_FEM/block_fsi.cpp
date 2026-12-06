@@ -69,6 +69,7 @@ void MPMFEMBlockFSI::SolveFSISystem(const TimeState &ts) {
 
     this->UpdateFSIInterfaceBC();
     std::vector<double> u_s_old = this->fsi_intf.fbc;
+    u_s_older = u_s_old; // depth-two history starts from the imposed velocity, not zero
 
     this->fluid_.NS_.force_rebuild_next_ = true;
     this->solid_.SM_.force_rebuild_next_ = true;
@@ -84,9 +85,9 @@ void MPMFEMBlockFSI::SolveFSISystem(const TimeState &ts) {
 
         if (this->CheckBlockConvergence(block_it, nvel_k, r0r_fsi_ref)) { break; }
 
-        Anderson_relaxation_M1(this->grid_, block_it, u_s_old, nvel_k, r_k_old, this->fsi_intf);
+        Anderson_relaxation_M2(this->grid_, block_it, nvel_k, u_s_old, u_s_older, r_k_old, r_k_older, this->fsi_intf);
+        // Anderson_relaxation_M1(this->grid_, block_it, u_s_old, nvel_k, r_k_old, this->fsi_intf);
         // Aitken_relaxation(this->grid_, block_it, this->relax_omega, nvel_k, r_k_old, this->fsi_intf);
-        // Anderson_relaxation_M2(this->grid_, block_it, nvel_k, u_s_old, u_s_older, r_k_old, r_k_older, this->fsi_intf);
     }
 
     this->fluid_.CommitNodalSolution();

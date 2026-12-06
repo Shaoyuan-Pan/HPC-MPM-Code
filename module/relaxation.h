@@ -8,6 +8,10 @@ struct Grid;
 /**
  * @brief Apply depth-two Anderson relaxation to the coupled interface field.
  *
+ * Iteration 0 uses lambda1 = 0.5 and iteration 1 the one-term secant (as depth one). From iteration 2 both
+ * residual differences are used; a nearly singular 2x2 system falls back to the one-term secant.
+ * Initialize var_older to var_old so the first iterations carry no zero history.
+ *
  * @param grid Grid of this rank (control-point offsets and overlap weights are used).
  * @param iteration Current block-coupling iteration index.
  * @param nodal_var Current nodal field values from the active sub-solver.
