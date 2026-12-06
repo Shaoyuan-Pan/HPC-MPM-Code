@@ -478,7 +478,8 @@ bool CrsMat::CheckNRConvergence(int NR_it, int NR_it_max, int solver_it, double 
 
     const double rtr_ref = (r0r > 1.0e-30) ? (rkr / r0r) : 0.0e0;
 
-    if (rtr_ref < 1.0e-8 || rtr_abs < 1.0e-12) {
+    // At least one correction is solved, so a small interface update in block FSI is not ignored.
+    if (NR_it > 0 && (rtr_ref < 1.0e-8 || rtr_abs < 1.0e-12)) {
         if (myrank == 0) {
             std::cout << "NR_converge:" << std::setw(15) << NR_it << std::setw(15) << solver_it << std::setw(15)
                       << std::scientific << rtr_ref << std::setw(15) << r0r << std::setw(15) << rtr_abs << "\n";

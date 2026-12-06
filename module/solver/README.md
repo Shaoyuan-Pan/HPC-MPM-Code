@@ -421,11 +421,14 @@ The relative value is `rkr/r0r` when `r0r > 1e-30`, otherwise zero.
 The current acceptance rule is:
 
 ```cpp
-rtr_ref < 1e-8 || rtr_abs < 1e-12
+NR_it > 0 && (rtr_ref < 1e-8 || rtr_abs < 1e-12)
 ```
 
 There is no separate acceptance branch based only on `r0r`. Iteration zero
-can still pass the RMS threshold; a reference norm at or below `1e-30` also
+never passes, so at least one correction is always solved. Without this, a block
+FSI step can stall: a tiny interface update leaves the fluid residual below
+`1e-12`, the fluid skips its solve, and Anderson relaxation falls into a
+period-4 cycle (cavity MS3, step 1658). A reference norm at or below `1e-30`
 makes the implemented relative value zero.
 Absolute thresholds depend on units, mesh and model scale. Mixed fluid momentum and
 continuity entries are combined without field scaling. These limitations matter
