@@ -59,8 +59,8 @@ for block_it = 0 .. max_block_iter
     solid_.SolveSolid(ts)                   // Newton with the FSISolid overrides
     v_s = solid endpoint velocity from the displacement increment
     AndersonRelaxationM2(...)             // update the imposed interface velocity
-    residual of v_s - v_f on the interface; converged -> break
-    block_it == max_block_iter -> MPI_Abort
+    residual of v_s - v_f on the interface; converged or accepted -> break
+    block_it == max_block_iter and not accepted -> MPI_Abort
 fluid_.CommitNodalSolution()                // naccel, nvel, npres <- n+1, once per step
 ```
 
@@ -127,19 +127,34 @@ MS2, MS3); depth two passed the same step in 9 iterations.
 relative value `rkr / r0r`, where `r0r` comes from `block_it == 0`.
 The block loop stops when any of these holds:
 
-- `rkr / r0r < tol_ref`;
-- `r0r < tol_ref`;
-- `rms < tol_abs`.
+- `rkr / r0r < tol_ref` (from `block_it == 1`);
+- `rms < tol_abs`;
+- stagnation: `block_it >= stag_min_iter`, the smallest `rms` of the step has
+  not dropped by more than 5% in the last `stag_window` iterations, and
+  `rms < stag_tol_factor * tol_abs`;
+- `block_it == max_block_iter` and `rms < maxit_tol_factor * tol_abs`.
 
-Rank 0 prints `Block_converge: block_it  rkr/r0r  r0r  rms`. Failure at
-`max_block_iter` prints `Block iteration can not converge` and aborts.
+Near a steady state the interface residual does not decrease below a noise
+floor of about 2e-7..2e-6 m/s; it wanders instead (beam MS2 step 1263: the
+first fluid Newton residual stayed at 1.0..1.1e-3 for 50 block iterations).
+The stagnation rule accepts such steps. An interface velocity error of 3e-7 m/s
+over `dt = 1e-3` s is 3e-10 m of displacement.
+
+Rank 0 prints `Block_converge: block_it  rkr/r0r  r0r  rms` for every accepted
+step, preceded by `Block_stagnation_accept: block_it  rms` or
+`Block_maxit_accept: block_it  rms` when a relaxed rule accepted it. Otherwise
+failure at `max_block_iter` prints `Block iteration can not converge` and aborts.
 
 | Parameter (`block_fsi.h`) | Value | Meaning |
 |---------------------------|-------|---------|
-| `max_block_iter` | 100 | last block iteration |
+| `max_block_iter` | 50 | last block iteration |
 | `phi_cut` | 0.25 | interface node threshold on the solid volume fraction |
-| `tol_ref` | 1e-3 | relative interface residual (also applied to `r0r`) |
-| `tol_abs` | 1e-6 | RMS interface velocity difference [m/s] |
+| `tol_ref` | 1e-3 | relative interface residual |
+| `tol_abs` | 1e-7 | RMS interface velocity difference [m/s] |
+| `stag_min_iter` | 10 | earliest block iteration accepted as stagnated |
+| `stag_window` | 5 | iterations without a 5% drop of the best `rms` |
+| `stag_tol_factor` | 3 | stagnated step accepted when `rms < 3 tol_abs` |
+| `maxit_tol_factor` | 10 | at `max_block_iter` accepted when `rms < 10 tol_abs` |
 | `relax_omega` | 0.1 | Aitken only |
 
 ## Linear Solvers

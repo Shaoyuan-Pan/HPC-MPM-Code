@@ -108,8 +108,21 @@ bool MPMFEMBlockFSI::CheckBlockConvergence(int block_it, const std::vector<doubl
     }
     const double rtr_ref = (r0r_ref > 1.0e-12) ? (rkr_ref / r0r_ref) : 0.0e0;
 
+    // --- Stagnation tracking ---
+    if (block_it == 0 || rtr_abs < 0.95e0 * this->best_abs_) {
+        this->best_abs_ = rtr_abs;
+        this->best_it_ = block_it;
+    }
+    const bool stag_accept = block_it >= this->stag_min_iter && block_it - this->best_it_ >= this->stag_window &&
+                             rtr_abs < this->stag_tol_factor * this->tol_abs;
+    const bool maxit_accept = block_it == this->max_block_iter && rtr_abs < this->maxit_tol_factor * this->tol_abs;
+    if ((stag_accept || maxit_accept) && myrank == 0) {
+        std::cout << (stag_accept ? "Block_stagnation_accept:" : "Block_maxit_accept:") << std::setw(10) << block_it
+                  << std::setw(15) << std::scientific << rtr_abs << "\n";
+    }
+
     // --- Convergence check ---
-    if (rtr_abs < this->tol_abs || (block_it > 0 && rkr_ref < this->tol_ref * r0r_ref)) {
+    if (rtr_abs < this->tol_abs || (block_it > 0 && rkr_ref < this->tol_ref * r0r_ref) || stag_accept || maxit_accept) {
         if (myrank == 0) {
             std::cout << "Block_converge:" << std::setw(10) << block_it //
                       << std::setw(15) << std::scientific << rtr_ref    //

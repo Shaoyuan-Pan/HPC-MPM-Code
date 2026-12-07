@@ -84,6 +84,11 @@ class MPMFEMBlockFSI {
     double relax_omega = 0.1e0;
     static constexpr double tol_ref = 1.0e-3;
     static constexpr double tol_abs = 1.0e-7;
+    // Stagnation acceptance: near a steady state the interface residual wanders above tol_abs instead of decreasing.
+    static constexpr int stag_min_iter = 10;          // earliest block iteration that may be accepted as stagnated
+    static constexpr int stag_window = 5;             // iterations without a 5% drop of the best residual of the step
+    static constexpr double stag_tol_factor = 3.0e0;  // accept a stagnated step when rtr_abs < stag_tol_factor * tol_abs
+    static constexpr double maxit_tol_factor = 10.0e0; // at max_block_iter accept when rtr_abs < maxit_tol_factor * tol_abs
 
     // -----------------------------------------------------------------
     // Constructor: pass *this to sub-solvers
@@ -127,10 +132,17 @@ class MPMFEMBlockFSI {
     void CalDragLiftCoeffForTurekCFD();
 
   private:
+    double best_abs_ = 0.0e0; // smallest absolute residual of the current step (reset at block iteration 0)
+    int best_it_ = 0;         // block iteration where best_abs_ last dropped by more than 5%
+
     /**
      * @brief Check fluid-solid interface velocity agreement for the current block iteration.
      *
-     * Aborts the run when the iteration reaches `max_block_iter` without converging.
+     * Converges when the absolute residual is below `tol_abs` or the residual dropped by `tol_ref`.
+     * A stagnated step (from `stag_min_iter`, no 5% drop of the best residual within `stag_window`
+     * iterations) is accepted when the residual is below `stag_tol_factor * tol_abs`
+     * ("Block_stagnation_accept"). At `max_block_iter` the step is accepted when the residual is below
+     * `maxit_tol_factor * tol_abs` ("Block_maxit_accept"); otherwise the run is aborted.
      * @param block_it Current block iteration index; iteration 0 sets the reference residual.
      * @param nvel_k Solid nodal velocity at n+1 from this block iteration.
      * @param r0r_ref Interface velocity mismatch norm of the first iteration; written when `block_it == 0`.
