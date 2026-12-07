@@ -156,7 +156,8 @@ Both systems use the shared `CrsMat` path; see the
 - Parameters: `data/generate/fsi/MPM_FEM/input.txt`. The blocks are:
   1. `solswitch rstflag nlstep`
   2. `ista iend iout`
-  3. `dt mtol wfem.spec_rad sp.spec_rad`
+  3. `dt mtol wfem.spec_rad sp.spec_rad`; `mtol` filters the solid nodal mass,
+     see [Choosing `mtol`](../../../module/solid/implicit/README.md#choosing-mtol-for-the-solid)
   4. `xymin`, `xymax`, `xyelem`, `idimc`, `npxye`
   5. `sp.rho rhol rmul rhog rmug fs_height`
   6. the materials
