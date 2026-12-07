@@ -41,7 +41,7 @@ The following overrides are invoked polymorphically through the `MaterialPoint` 
 - `BCNRSet(ts)` — sets Dirichlet values for the current NR iteration.
 - `UpdateNRIncrement()` — applies the converged Newton correction `SM_.x_lhs` to `ndispl`.
 - `AssembleSystem(...)` — assembles the tangent matrix `SM_.amat` and residual `SM_.b_rhs`.
-- `ConfigurePreconditioner(CrsMat &mat, PC pc)` — selects standalone solid ASM/ILU(1).
+- `ConfigurePreconditioner(CrsMat &mat, PC pc)` — selects solid hypre BoomerAMG with nodal coarsening.
 - `ComputeTangentModulus(...)` — computes the 3×3 nodal stiffness block from the material tangent and stress state.
 
 ## Numerical Method
@@ -76,9 +76,12 @@ EndNewtonStep();                            // release SM_ storage
 
 ### Linear Solver and Reduced Equations
 
-The standalone PETSc configuration is FGMRES, restart 200, with ASM overlap 1.
-Local sub-solvers apply PREONLY + ILU(1), nonzero shift `1e-3`, through the
-`-solid_field_sub_*` options.
+The standalone PETSc configuration is FGMRES, restart 200, with hypre
+BoomerAMG as the preconditioner (`-solid_field_` prefix). Nodal coarsening
+(`nodal_coarsen 6`, `vec_interp_variant 2`) relies on the node-interleaved
+global rows and the matrix block size `ndof=3`. BoomerAMG replaced ASM/ILU(1),
+whose tiny pivots from nearly empty nodes made the stiff falling-disk solve
+hit the 1000-iteration limit (`KSP_DIVERGED_ITS`).
 Standalone outer defaults are `rtol=1e-10`, `atol=1e-15` and `max_it=1000`.
 
 The constructor sets `SM_.ndof=3`. Assembly and native vectors retain the

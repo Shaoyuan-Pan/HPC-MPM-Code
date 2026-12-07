@@ -20,14 +20,12 @@ using namespace implicitmpm;
 void ImplicitSolidMPM::ConfigurePreconditioner(CrsMat &mat, PC pc) {
 
     KSPGMRESSetRestart(mat.ksp, 200);
-    PCSetType(pc, PCASM);
-    PCASMSetOverlap(pc, 1);
+    PCSetType(pc, PCHYPRE);
+    PCHYPRESetType(pc, "boomeramg");
     PCSetOptionsPrefix(pc, "solid_field_");
-    PetscOptionsSetValue(nullptr, "-solid_field_sub_ksp_type", "preonly");
-    PetscOptionsSetValue(nullptr, "-solid_field_sub_pc_type", "ilu");
-    PetscOptionsSetValue(nullptr, "-solid_field_sub_pc_factor_levels", "1");
-    PetscOptionsSetValue(nullptr, "-solid_field_sub_pc_factor_shift_type", "nonzero");
-    PetscOptionsSetValue(nullptr, "-solid_field_sub_pc_factor_shift_amount", "1e-3");
+    // Nodal coarsening for elasticity; rows are node-interleaved with block size ndof.
+    PetscOptionsSetValue(nullptr, "-solid_field_pc_hypre_boomeramg_nodal_coarsen", "6");
+    PetscOptionsSetValue(nullptr, "-solid_field_pc_hypre_boomeramg_vec_interp_variant", "2");
     PCSetFromOptions(pc);
 
     return;

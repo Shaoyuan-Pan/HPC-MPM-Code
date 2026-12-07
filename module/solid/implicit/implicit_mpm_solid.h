@@ -98,7 +98,7 @@ class ImplicitSolidMPM : public SolidMaterialPointBase, public NonlinearProblem 
     void EndNewtonStep() override;
 
     /**
-     * @brief Configure solid BoomerAMG with Euclid smoothing.
+     * @brief Configure solid hypre BoomerAMG with nodal coarsening for elasticity.
      * @param mat Solid linear system being configured.
      * @param pc PETSc preconditioner associated with the solid solver.
      */
