@@ -55,6 +55,13 @@ class FSISolid : public implicitmpm::ImplicitSolidMPM {
      */
     explicit FSISolid(MPMFEMBlockFSI &fsi);
 
+    /**
+     * @brief Configure the inner FGMRES preconditioner for the solid momentum solve.
+     * @param mat Solid correction system with the outer FGMRES solver.
+     * @param pc PETSc preconditioner that applies the inner solid solve.
+     */
+    void ConfigurePreconditioner(CrsMat &mat, PC pc) override;
+
     /// Set the coupling bulk modulus from the first deformable solid material.
     void SetBulkModulus();
 

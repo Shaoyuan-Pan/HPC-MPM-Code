@@ -28,6 +28,33 @@ FSISolid::FSISolid(MPMFEMBlockFSI &fsi) : ImplicitSolidMPM(fsi.grid_, fsi.params
     this->implicit_.integrator_.ode_order = 1;
 }
 
+void FSISolid::ConfigurePreconditioner(CrsMat &mat, PC pc) {
+    KSPGMRESSetRestart(mat.ksp, 200);
+    PCSetOptionsPrefix(pc, "solid_field_");
+    PCSetType(pc, PCKSP);
+
+    const char *options[][2] = {{"-solid_field_ksp_ksp_type", "fgmres"},
+                                {"-solid_field_ksp_ksp_gmres_cgs_refinement_type", "refine_always"},
+                                {"-solid_field_ksp_ksp_gmres_restart", "30"},
+                                {"-solid_field_ksp_ksp_rtol", "0.1"},
+                                {"-solid_field_ksp_ksp_max_it", "100"},
+                                {"-solid_field_ksp_pc_type", "asm"},
+                                {"-solid_field_ksp_pc_asm_overlap", "1"},
+                                {"-solid_field_ksp_sub_ksp_type", "preonly"},
+                                {"-solid_field_ksp_sub_pc_type", "ilu"},
+                                {"-solid_field_ksp_sub_pc_factor_levels", "1"},
+                                {"-solid_field_ksp_sub_pc_factor_mat_ordering_type", "rcm"},
+                                {"-solid_field_ksp_sub_pc_factor_shift_type", "nonzero"},
+                                {"-solid_field_ksp_sub_pc_factor_shift_amount", "1e-3"}};
+
+    for (const auto &option : options) {
+        PetscBool supplied;
+        PetscOptionsHasName(nullptr, nullptr, option[0], &supplied);
+        if (!supplied) { PetscOptionsSetValue(nullptr, option[0], option[1]); }
+    }
+    PCSetFromOptions(pc);
+}
+
 void MPMFEMBlockFSI::DetectFSIInterface() {
     const ControlMesh &cmesh = this->grid_.cmesh;
 
