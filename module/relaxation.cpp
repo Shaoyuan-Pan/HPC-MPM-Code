@@ -9,7 +9,7 @@
 #include <cmath>
 #include <vector>
 
-void Anderson_relaxation_M2(const Grid &grid, int iteration, const std::vector<double> &nodal_var, std::vector<double> &var_old,
+void AndersonRelaxationM2(const Grid &grid, int iteration, const std::vector<double> &nodal_var, std::vector<double> &var_old,
                             std::vector<double> &var_older, std::vector<double> &res_old, std::vector<double> &res_older,
                             BoundaryCondition &intf_bc) {
 
@@ -83,7 +83,7 @@ void Anderson_relaxation_M2(const Grid &grid, int iteration, const std::vector<d
     return;
 }
 
-void Anderson_relaxation_M1(const Grid &grid, int iteration, std::vector<double> &var_old, const std::vector<double> &nodal_var,
+void AndersonRelaxationM1(const Grid &grid, int iteration, std::vector<double> &var_old, const std::vector<double> &nodal_var,
                             std::vector<double> &res_old, BoundaryCondition &intf_bc) {
 
     int num = intf_bc.ibc;
@@ -133,7 +133,7 @@ void Anderson_relaxation_M1(const Grid &grid, int iteration, std::vector<double>
     return;
 }
 
-void Aitken_relaxation(const Grid &grid, int iteration, double &relax_coef, const std::vector<double> &nodal_var, std::vector<double> &res_old,
+void AitkenRelaxation(const Grid &grid, int iteration, double &relax_coef, const std::vector<double> &nodal_var, std::vector<double> &res_old,
                        BoundaryCondition &intf_bc) {
 
     const double relax_coef_min = 0.05e0;

@@ -58,7 +58,7 @@ for block_it = 0 .. max_block_iter
     CalFSIForce()                           // added mass and fluid stress force on the solid
     solid_.SolveSolid(ts)                   // Newton with the FSISolid overrides
     v_s = solid endpoint velocity from the displacement increment
-    Anderson_relaxation_M2(...)             // update the imposed interface velocity
+    AndersonRelaxationM2(...)             // update the imposed interface velocity
     residual of v_s - v_f on the interface; converged -> break
     block_it == max_block_iter -> MPI_Abort
 fluid_.CommitNodalSolution()                // naccel, nvel, npres <- n+1, once per step
@@ -96,7 +96,7 @@ The solid Newton loop itself is the shared one (`SolveNewton`, see the
 
 ### Relaxation and Convergence
 
-`Anderson_relaxation_M1` uses the interface residual `R = v_s - v_bar`, where
+`AndersonRelaxationM1` uses the interface residual `R = v_s - v_bar`, where
 `v_bar` is the currently imposed interface velocity:
 
 ```text
@@ -105,7 +105,7 @@ lambda = 0.5 on the first iteration
 v_bar  = v_s - lambda * (v_s - v_s,old)
 ```
 
-`Anderson_relaxation_M2` is the active scheme. It uses the two latest residual
+`AndersonRelaxationM2` is the active scheme. It uses the two latest residual
 differences, `dR0 = R_k - R_k-1` and `dR1 = R_k-1 - R_k-2`:
 
 ```text
@@ -116,10 +116,10 @@ iteration 2+: [lambda1 lambda2] solves the 2x2 least-squares system of dR0, dR1;
 v_bar = v_s - lambda1 * (v_s - v_s,old) - lambda2 * (v_s,old - v_s,older)
 ```
 
-`v_s,older` starts equal to `v_s,old`. Depth one (`Anderson_relaxation_M1`)
+`v_s,older` starts equal to `v_s,old`. Depth one (`AndersonRelaxationM1`)
 could cycle near the 1e-7 tolerance and hit `max_block_iter` (beam runs MS1,
 MS2, MS3); depth two passed the same step in 9 iterations.
-`Anderson_relaxation_M1` and `Aitken_relaxation` (coefficient clamped to
+`AndersonRelaxationM1` and `AitkenRelaxation` (coefficient clamped to
 0.05..0.8) are kept in `block_fsi.cpp` as commented alternatives.
 
 `CalFSIResidual` measures `v_s - v_f` on the interface nodes:

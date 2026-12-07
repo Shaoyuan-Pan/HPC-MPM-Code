@@ -21,7 +21,7 @@ struct Grid;
  * @param res_older Residual from two coupling iterations earlier.
  * @param intf_bc Interface boundary data; its prescribed field is updated in place.
  */
-void Anderson_relaxation_M2(const Grid &grid, int iteration, const std::vector<double> &nodal_var, std::vector<double> &var_old,
+void AndersonRelaxationM2(const Grid &grid, int iteration, const std::vector<double> &nodal_var, std::vector<double> &var_old,
                             std::vector<double> &var_older, std::vector<double> &res_old, std::vector<double> &res_older,
                             BoundaryCondition &intf_bc);
 
@@ -35,7 +35,7 @@ void Anderson_relaxation_M2(const Grid &grid, int iteration, const std::vector<d
  * @param res_old Residual from the preceding coupling iteration.
  * @param intf_bc Interface boundary data; its prescribed field is updated in place.
  */
-void Anderson_relaxation_M1(const Grid &grid, int iteration, std::vector<double> &var_old, const std::vector<double> &nodal_var,
+void AndersonRelaxationM1(const Grid &grid, int iteration, std::vector<double> &var_old, const std::vector<double> &nodal_var,
                             std::vector<double> &res_old, BoundaryCondition &intf_bc);
 
 /**
@@ -48,5 +48,5 @@ void Anderson_relaxation_M1(const Grid &grid, int iteration, std::vector<double>
  * @param res_old Residual from the preceding coupling iteration.
  * @param intf_bc Interface boundary data; its prescribed field is updated in place.
  */
-void Aitken_relaxation(const Grid &grid, int iteration, double &relax_coef, const std::vector<double> &nodal_var, std::vector<double> &res_old,
+void AitkenRelaxation(const Grid &grid, int iteration, double &relax_coef, const std::vector<double> &nodal_var, std::vector<double> &res_old,
                        BoundaryCondition &intf_bc);
