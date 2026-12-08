@@ -136,7 +136,7 @@ Rank 0 prints `Block_converge: block_it  rkr/r0r  r0r  rms`. Failure at
 | Parameter (`block_fsi.h`) | Value | Meaning |
 |---------------------------|-------|---------|
 | `max_block_iter` | 50 | last block iteration |
-| `phi_cut` | 0.25 | interface node threshold on the solid volume fraction |
+| `phi_cut` | 0.35 | interface node threshold on the solid volume fraction |
 | `tol_ref` | 1e-3 | relative interface residual |
 | `tol_abs` | 1e-7 | RMS interface velocity difference [m/s] |
 | `relax_omega` | 0.1 | Aitken only |
