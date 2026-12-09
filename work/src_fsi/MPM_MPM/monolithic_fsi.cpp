@@ -42,7 +42,7 @@ void MPMMPMMonolithicFSI::SolveFSISystem(const TimeState &ts) {
 void MPMMPMMonolithicFSI::BeginNewtonStep() {
     const ControlMesh &cmesh = this->grid_.cmesh;
 
-    this->fluid_.nvof_solid = this->solid_.nvof; // step-start solid volume for the fluid PST
+    this->fluid_.nvof_solid = this->solid_.nvof; // step-start solid volume
 
     this->LumpedLagrangeMultiplier();
 

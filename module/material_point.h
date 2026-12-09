@@ -390,22 +390,15 @@ class MaterialPoint {
      *
      * Sum of the isotropic position correction in Ando et al.,
      * "Preserving Fluid Sheets with Adaptively Sampled Anisotropic Particles,"
-     * IEEE Transactions on Visualization and Computer Graphics, 2012, Sec. 5.2, Eq. (18),
-     * and a Fickian grid term -alpha dx^2 grad E (Lind et al., J. Comput. Phys. 231, 2012),
-     * where C = (nvof + nvof_solid) / nvol from the step-start P2G (alpha = 0.5). Interior particles use
-     * E = C - 1; particles touching the near-surface band use E = max(C - 1, 0). The band is the control points
-     * of elements with at least a third of their control points below C = 0.25, grown by one element ring.
-     * An interior particle uses the signed E only when C interpolated to it is at least 1 (a donor).
+     * IEEE Transactions on Visualization and Computer Graphics, 2012, Sec. 5.2, Eq. (18).
      * Wall-ward normal components are removed near domain faces, then the shift is limited
      * to |displ| / 10.
      *
      * @param displ Physical displacement of each particle over the step, before shifting.
      *              Each shift is capped at one tenth of this displacement's magnitude.
-     * @param nvof_solid Solid control-point volume of this step; empty (default) without a solid phase.
      * @return Correction displacement vector for each particle.
      */
-    std::vector<std::array<double, 3>> PairwiseRepulsivePST(const std::vector<std::array<double, 3>> &displ,
-                                                            const std::vector<double> &nvof_solid = {});
+    std::vector<std::array<double, 3>> PairwiseRepulsivePST(const std::vector<std::array<double, 3>> &displ);
     // ----------------------------------
 
     // ----- Control point variable -----

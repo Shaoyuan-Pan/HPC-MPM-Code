@@ -2,7 +2,6 @@
 #include "module/cal_mat.h"
 #include "module/dataset.h"
 #include "module/material_point.h"
-#include "module/mpi_data.h"
 #include "module/shape_function.h"
 
 #include <algorithm>
@@ -85,8 +84,7 @@ void MaterialPoint::ConstrainPSTBoundaryDisplacement(const std::array<double, 3>
     return;
 }
 
-std::vector<std::array<double, 3>> MaterialPoint::PairwiseRepulsivePST(const std::vector<std::array<double, 3>> &displ,
-                                                                       const std::vector<double> &nvof_solid) {
+std::vector<std::array<double, 3>> MaterialPoint::PairwiseRepulsivePST(const std::vector<std::array<double, 3>> &displ) {
     const Mesh &mesh = this->grid_.mesh;
     const Partition &part = this->grid_.part;
     const RunParams &params = this->params_;
@@ -95,16 +93,7 @@ std::vector<std::array<double, 3>> MaterialPoint::PairwiseRepulsivePST(const std
     VectorAssign(this->num, disp_corr);
 
     // -------------------------------------------------------------------------
-    // 1. Surface particle normals
-    // -------------------------------------------------------------------------
-    // this->CalNodalUnitNormal();
-
-    // std::vector<std::array<double, 3>> particle_normal;
-    // std::vector<double> surface_weight;
-    // this->CalPointUnitNormal(particle_normal, surface_weight);
-
-    // -------------------------------------------------------------------------
-    // 2. Ghost particle communication
+    // 1. Ghost particle communication
     // -------------------------------------------------------------------------
     const std::vector<mpm_dlb::Region> &regions = part.regions;
     std::vector<std::array<double, 3>> peer_min(part.isb);
@@ -183,7 +172,7 @@ std::vector<std::array<double, 3>> MaterialPoint::PairwiseRepulsivePST(const std
     const int np_total = this->num + nghost;
 
     // -------------------------------------------------------------------------
-    // 3. Spatial hash grid
+    // 2. Spatial hash grid
     // -------------------------------------------------------------------------
     std::array<double, 3> box_min{};
     std::array<double, 3> box_max{};
@@ -227,7 +216,7 @@ std::vector<std::array<double, 3>> MaterialPoint::PairwiseRepulsivePST(const std
     for (int jp = 0; jp < nghost; jp++) { InsertParticle(this->num + jp, bufr[jp]); }
 
     // -------------------------------------------------------------------------
-    // 4. Pairwise displacement
+    // 3. Pairwise displacement
     // -------------------------------------------------------------------------
     const double gamma_s = 50.0e0;
 
@@ -292,70 +281,7 @@ std::vector<std::array<double, 3>> MaterialPoint::PairwiseRepulsivePST(const std
     }
 
     // -------------------------------------------------------------------------
-    // 5. Grid volume-fraction shift (Fickian shift, Lind et al. 2012)
-    // -------------------------------------------------------------------------
-    const ControlMesh &cmesh = this->grid_.cmesh;
-    constexpr double alpha_grid = 0.5e0;
-    constexpr double c_air = 0.25e0;
-    constexpr int surface_buffer = 1;
-    const double grid_coef = -alpha_grid * mesh.dxy[0] * mesh.dxy[0];
-
-    std::vector<double> conc(cmesh.nodec, 0.0e0);
-    for (int i = 0; i < cmesh.nodec; i++) {
-        const double vof = this->nvof[i] + (nvof_solid.empty() ? 0.0e0 : nvof_solid[i]);
-        if (cmesh.nvol[i] > 0.0e0) { conc[i] = vof / cmesh.nvol[i]; }
-    }
-
-    std::vector<double> near_surface(cmesh.nodec, 0.0e0);
-    for (int m = 0; m < mesh.nelem; m++) {
-        int nair = 0;
-        for (const int n : cmesh.ncc[m]) { nair += conc[n] < c_air ? 1 : 0; }
-        if (3 * nair < static_cast<int>(cmesh.ncc[m].size())) { continue; }
-        for (const int n : cmesh.ncc[m]) { near_surface[n] = 1.0e0; }
-    }
-    NodeVarComm(part, near_surface, 0);
-    for (int layer = 0; layer < surface_buffer; layer++) {
-        std::vector<double> grown(cmesh.nodec, 0.0e0);
-        for (int m = 0; m < mesh.nelem; m++) {
-            bool touches = false;
-            for (const int n : cmesh.ncc[m]) { touches = touches || near_surface[n] > 0.0e0; }
-            if (!touches) { continue; }
-            for (const int n : cmesh.ncc[m]) { grown[n] = 1.0e0; }
-        }
-        NodeVarComm(part, grown, 0);
-        near_surface.swap(grown);
-    }
-
-    int nenode;
-    std::vector<int> ncm;
-    std::vector<double> sf;
-    std::vector<std::array<double, 3>> dsf;
-    for (int m = 0; m < mesh.nelem; m++) {
-        int pid = this->idepf[m];
-        while (pid != -1) {
-            MakeSF(this->grid_, m, this->coord[pid], ncm, nenode, sf, dsf);
-            bool near_air = false;
-            double conc_p = 0.0e0;
-            std::array<double, 3> grad_signed{}, grad_excess{};
-            for (int ni = 0; ni < nenode; ni++) {
-                near_air = near_air || near_surface[ncm[ni]] > 0.0e0;
-                conc_p += sf[ni] * conc[ncm[ni]];
-                const double e_signed = conc[ncm[ni]] - 1.0e0;
-                const double e_excess = std::max(e_signed, 0.0e0);
-                for (int i = 0; i < 3; i++) {
-                    grad_signed[i] += dsf[ni][i] * e_signed;
-                    grad_excess[i] += dsf[ni][i] * e_excess;
-                }
-            }
-            const bool donor = !near_air && conc_p >= 1.0e0;
-            const std::array<double, 3> &grad_e = donor ? grad_signed : grad_excess;
-            for (int i = 0; i < 3; i++) { disp_corr[pid][i] += grid_coef * grad_e[i]; }
-            pid = this->idp2p[pid];
-        }
-    }
-
-    // -------------------------------------------------------------------------
-    // 6. Wall constraint (no motion into the wall) and advection-based limiter
+    // 4. Wall constraint (no motion into the wall) and advection-based limiter
     // -------------------------------------------------------------------------
     for (int n = 0; n < this->num; n++) {
         this->ConstrainPSTBoundaryDisplacement(this->coord[n], disp_corr[n]);
