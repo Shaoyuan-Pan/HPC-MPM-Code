@@ -84,6 +84,7 @@ Follow `.clang-tidy` (Google style). When editing legacy files, match surroundin
 1. Do not add `inline` globals; extend `Grid` / `RunParams` / `TimeState` (or the owning class) and pass them explicitly.
 2. Do not assume class encapsulation.
 3. When adding `.cpp` files, update the relevant `CMakeLists.txt`.
+4. Set the solid nodal-mass threshold `mtol` to `2e-4 * rho_s * dx * dy * dz` with a one-digit mantissa; see [Choosing `mtol`](module/solid/implicit/README.md#choosing-mtol-for-the-solid).
 
 ## 7. Agent Discipline
 

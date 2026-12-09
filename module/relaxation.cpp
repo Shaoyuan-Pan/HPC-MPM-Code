@@ -9,7 +9,7 @@
 #include <cmath>
 #include <vector>
 
-void Anderson_relaxation_M2(const Grid &grid, int iteration, const std::vector<double> &nodal_var, std::vector<double> &var_old,
+void AndersonRelaxationM2(const Grid &grid, int iteration, const std::vector<double> &nodal_var, std::vector<double> &var_old,
                             std::vector<double> &var_older, std::vector<double> &res_old, std::vector<double> &res_older,
                             BoundaryCondition &intf_bc) {
 
@@ -59,8 +59,11 @@ void Anderson_relaxation_M2(const Grid &grid, int iteration, const std::vector<d
     MPI_Allreduce(rhs.data(), rhs_all.data(), 2, MPI_DOUBLE, MPI_SUM, MPI_COMM_WORLD);
 
     double det = M_all[0] * M_all[3] - M_all[1] * M_all[2];
-    double lambda1 = 0.5e0, lambda2 = 0.5e0;
-    if (iteration >= 2) {
+    // Start like depth one (0.5, then the one-term secant); use both differences from the third iteration,
+    // and fall back to the one-term secant when the 2x2 system is nearly singular.
+    double lambda1 = 0.5e0, lambda2 = 0.0e0;
+    if (iteration >= 1 && M_all[0] > 0.0e0) { lambda1 = rhs_all[0] / M_all[0]; }
+    if (iteration >= 2 && std::fabs(det) > 1.0e-10 * M_all[0] * M_all[3]) {
         lambda1 = (M_all[3] * rhs_all[0] - M_all[1] * rhs_all[1]) / det;
         lambda2 = (M_all[0] * rhs_all[1] - M_all[2] * rhs_all[0]) / det;
     }
@@ -80,7 +83,7 @@ void Anderson_relaxation_M2(const Grid &grid, int iteration, const std::vector<d
     return;
 }
 
-void Anderson_relaxation_M1(const Grid &grid, int iteration, std::vector<double> &var_old, const std::vector<double> &nodal_var,
+void AndersonRelaxationM1(const Grid &grid, int iteration, std::vector<double> &var_old, const std::vector<double> &nodal_var,
                             std::vector<double> &res_old, BoundaryCondition &intf_bc) {
 
     int num = intf_bc.ibc;
@@ -130,7 +133,7 @@ void Anderson_relaxation_M1(const Grid &grid, int iteration, std::vector<double>
     return;
 }
 
-void Aitken_relaxation(const Grid &grid, int iteration, double &relax_coef, const std::vector<double> &nodal_var, std::vector<double> &res_old,
+void AitkenRelaxation(const Grid &grid, int iteration, double &relax_coef, const std::vector<double> &nodal_var, std::vector<double> &res_old,
                        BoundaryCondition &intf_bc) {
 
     const double relax_coef_min = 0.05e0;

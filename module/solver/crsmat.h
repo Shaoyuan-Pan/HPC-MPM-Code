@@ -154,11 +154,12 @@ class CrsMat {
      * @param NR_it_max Maximum allowed Newton–Raphson iterations.
      * @param solver_it Iteration count of the preceding linear solve, or zero initially.
      * @param r0r Initial RHS L2 norm, saved on iteration zero and retained as reference.
-     * @return True when the current stopping thresholds pass, false to continue.
+     * @return True when the current stopping thresholds pass after at least one
+     * correction (NR_it > 0), false to continue.
      * @note Call after assembling at the current iterate and before solving its
      * correction. This function does not reassemble the residual or compute b-A*x.
      * @warning Failure at the maximum iteration calls MPI_Abort. Absolute thresholds
-     * depend on residual units and scale; iteration zero may pass the RMS threshold.
+     * depend on residual units and scale. Iteration zero never passes.
      */
     bool CheckNRConvergence(int NR_it, int NR_it_max, int solver_it, double &r0r);
 

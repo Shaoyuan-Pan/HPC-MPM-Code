@@ -41,7 +41,7 @@ The following overrides are invoked polymorphically through the `MaterialPoint` 
 - `BCNRSet(ts)` — sets Dirichlet values for the current NR iteration.
 - `UpdateNRIncrement()` — applies the converged Newton correction `SM_.x_lhs` to `ndispl`.
 - `AssembleSystem(...)` — assembles the tangent matrix `SM_.amat` and residual `SM_.b_rhs`.
-- `ConfigurePreconditioner(CrsMat &mat, PC pc)` — selects standalone solid ASM/ILU(1).
+- `ConfigurePreconditioner(CrsMat &mat, PC pc)` — selects solid hypre BoomerAMG with nodal coarsening.
 - `ComputeTangentModulus(...)` — computes the 3×3 nodal stiffness block from the material tangent and stress state.
 
 ## Numerical Method
@@ -76,9 +76,12 @@ EndNewtonStep();                            // release SM_ storage
 
 ### Linear Solver and Reduced Equations
 
-The standalone PETSc configuration is FGMRES, restart 200, with ASM overlap 1.
-Local sub-solvers apply PREONLY + ILU(1), nonzero shift `1e-3`, through the
-`-solid_field_sub_*` options.
+The standalone PETSc configuration is FGMRES, restart 200, with hypre
+BoomerAMG as the preconditioner (`-solid_field_` prefix). Nodal coarsening
+(`nodal_coarsen 6`, `vec_interp_variant 2`) relies on the node-interleaved
+global rows and the matrix block size `ndof=3`. BoomerAMG replaced ASM/ILU(1),
+whose tiny pivots from nearly empty nodes made the stiff falling-disk solve
+hit the 1000-iteration limit (`KSP_DIVERGED_ITS`).
 Standalone outer defaults are `rtol=1e-10`, `atol=1e-15` and `max_it=1000`.
 
 The constructor sets `SM_.ndof=3`. Assembly and native vectors retain the
@@ -87,6 +90,40 @@ recovery after boundary elimination. Activity uses the absolute `nmass > mtol`
 test. Each correction refreshes compact values and the numerical PC; layout
 changes or scheduled rebuilding recreate the KSP. See the
 [shared solver guide](../../solver/README.md) for compression and lifecycle details.
+
+### Choosing `mtol` for the solid
+
+`mtol` is an absolute threshold on the solid nodal mass. A node with
+`nmass <= mtol` is not an active solid DOF, and the nodal velocity is not
+recovered from its momentum. An FEM fluid has no mass filter.
+
+Set it from the mass of a fully covered node:
+
+```text
+mtol = 2e-4 * rho_s * dx * dy * dz        (0.02 %)
+```
+
+- `rho_s` is the solid density and `dx dy dz` the background cell volume. The
+  product does not depend on the number of material points per cell, so runs
+  on the same grid with different particle counts use the same `mtol`.
+- Round to a one-digit mantissa (for example `2e-12`, `8e-13`, not `2.3e-12`).
+- Recompute it for every case; do not reuse the value of another case.
+
+Observed ranges, as a fraction of `rho_s dx dy dz` (MPM-FEM beam, three grids):
+
+| Fraction | Behaviour |
+|----------|-----------|
+| about 0.01 % or less | nearly empty surface nodes stay active; the solid Newton solve fails within the first steps |
+| about 0.013-0.03 % | stable; results do not change with `mtol` |
+| about 0.1 % or more | too many partly covered surface nodes are dropped; the solid responds too stiffly or stops moving |
+
+Nodes near the solid surface are only partly covered. Their mass
+`sum_p N_i(x_p) m_p` depends on the particle mass and the shape-function
+weights, so the same `mtol` removes different surface nodes for different
+particle counts. This is part of the particle-count effect.
+
+Do not raise `mtol` to cure non-converging block or Newton iterations. Use the
+rule value for new runs and for restarts, and do not change it in a running case.
 
 ### System Assembly (`AssembleSystem`)
 

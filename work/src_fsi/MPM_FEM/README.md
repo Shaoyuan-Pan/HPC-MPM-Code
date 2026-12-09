@@ -9,7 +9,7 @@ nodes.
 
 - Fluid side: the solid interface velocity is imposed as a Dirichlet condition.
 - Solid side: the fluid stress enters as a nodal force, plus an added-mass term.
-- The interface velocity is relaxed with depth-one Anderson acceleration.
+- The interface velocity is relaxed with depth-two Anderson acceleration.
 
 Each sub-solver keeps its own linear system: fluid `NS_` (FEM, 4 components)
 and solid `SM_` (3 components). There is no monolithic matrix; compare the
@@ -58,7 +58,7 @@ for block_it = 0 .. max_block_iter
     CalFSIForce()                           // added mass and fluid stress force on the solid
     solid_.SolveSolid(ts)                   // Newton with the FSISolid overrides
     v_s = solid endpoint velocity from the displacement increment
-    Anderson_relaxation_M1(...)             // update the imposed interface velocity
+    AndersonRelaxationM2(...)             // update the imposed interface velocity
     residual of v_s - v_f on the interface; converged -> break
     block_it == max_block_iter -> MPI_Abort
 fluid_.CommitNodalSolution()                // naccel, nvel, npres <- n+1, once per step
@@ -79,9 +79,13 @@ rows, so the PETSc and native paths treat them as Dirichlet values.
 - Fluid stress at `n + alpha_f` (blended from `nvel`/`npres` and `nvel_k`/`npres_k`):
   `sigma = mu (grad v + grad v^T) - p I`, with
   `mu` blended from `rmul`/`rmug` by `nphi`.
-- The force is integrated over the fluid quadrature points with weight
-  `cell volume / (npxye_x * npxye_y * npxye_z)`, multiplied by the solid `nphi` of
-  the node, and set to zero where `nphi < phi_cut`.
+- The force density is `sigma . grad chi`, where `chi` is the constrained-set
+  indicator (solid `nphi > phi_cut`). It is integrated over the fluid quadrature
+  points with weight `cell volume / (npxye_x * npxye_y * npxye_z)`.
+- Each point force is distributed with the shape functions renormalized over the
+  constrained nodes, `w_i = sf_i chi_i / sum_j sf_j chi_j`. The total force is
+  conserved, and near-empty nodes outside the set receive no force, which keeps
+  `f / m` bounded independently of `mtol`.
 
 ### Solid Side (`FSISolid`)
 
@@ -96,7 +100,7 @@ The solid Newton loop itself is the shared one (`SolveNewton`, see the
 
 ### Relaxation and Convergence
 
-`Anderson_relaxation_M1` uses the interface residual `R = v_s - v_bar`, where
+`AndersonRelaxationM1` uses the interface residual `R = v_s - v_bar`, where
 `v_bar` is the currently imposed interface velocity:
 
 ```text
@@ -105,17 +109,29 @@ lambda = 0.5 on the first iteration
 v_bar  = v_s - lambda * (v_s - v_s,old)
 ```
 
-`Aitken_relaxation` (coefficient clamped to 0.05..0.8) and
-`Anderson_relaxation_M2` (depth two) are kept in `block_fsi.cpp` as commented
-alternatives.
+`AndersonRelaxationM2` is the active scheme. It uses the two latest residual
+differences, `dR0 = R_k - R_k-1` and `dR1 = R_k-1 - R_k-2`:
+
+```text
+iteration 0:  lambda1 = 0.5, lambda2 = 0
+iteration 1:  lambda1 = (dR0 . R) / (dR0 . dR0), lambda2 = 0      (as depth one)
+iteration 2+: [lambda1 lambda2] solves the 2x2 least-squares system of dR0, dR1;
+              falls back to the one-term secant when it is nearly singular
+v_bar = v_s - lambda1 * (v_s - v_s,old) - lambda2 * (v_s,old - v_s,older)
+```
+
+`v_s,older` starts equal to `v_s,old`. Depth one (`AndersonRelaxationM1`)
+could cycle near the 1e-7 tolerance and hit `max_block_iter` (beam runs MS1,
+MS2, MS3); depth two passed the same step in 9 iterations.
+`AndersonRelaxationM1` and `AitkenRelaxation` (coefficient clamped to
+0.05..0.8) are kept in `block_fsi.cpp` as commented alternatives.
 
 `CalFSIResidual` measures `v_s - v_f` on the interface nodes:
 `rkr = sqrt(sum dr^2 dbc)` and `rms = sqrt(sum dr^2 dbc / n_intf)`, with the
 relative value `rkr / r0r`, where `r0r` comes from `block_it == 0`.
 The block loop stops when any of these holds:
 
-- `rkr / r0r < tol_ref`;
-- `r0r < tol_ref`;
+- `rkr / r0r < tol_ref` (from `block_it == 1`);
 - `rms < tol_abs`.
 
 Rank 0 prints `Block_converge: block_it  rkr/r0r  r0r  rms`. Failure at
@@ -123,9 +139,9 @@ Rank 0 prints `Block_converge: block_it  rkr/r0r  r0r  rms`. Failure at
 
 | Parameter (`block_fsi.h`) | Value | Meaning |
 |---------------------------|-------|---------|
-| `max_block_iter` | 100 | last block iteration |
-| `phi_cut` | 0.25 | interface node threshold on the solid volume fraction |
-| `tol_ref` | 1e-3 | relative interface residual (also applied to `r0r`) |
+| `max_block_iter` | 50 | last block iteration |
+| `phi_cut` | 0.35 | interface node threshold on the solid volume fraction |
+| `tol_ref` | 1e-3 | relative interface residual |
 | `tol_abs` | 1e-6 | RMS interface velocity difference [m/s] |
 | `relax_omega` | 0.1 | Aitken only |
 
@@ -144,7 +160,8 @@ Both systems use the shared `CrsMat` path; see the
 - Parameters: `data/generate/fsi/MPM_FEM/input.txt`. The blocks are:
   1. `solswitch rstflag nlstep`
   2. `ista iend iout`
-  3. `dt mtol wfem.spec_rad sp.spec_rad`
+  3. `dt mtol wfem.spec_rad sp.spec_rad`; `mtol` filters the solid nodal mass,
+     see [Choosing `mtol`](../../../module/solid/implicit/README.md#choosing-mtol-for-the-solid)
   4. `xymin`, `xymax`, `xyelem`, `idimc`, `npxye`
   5. `sp.rho rhol rmul rhog rmug fs_height`
   6. the materials
