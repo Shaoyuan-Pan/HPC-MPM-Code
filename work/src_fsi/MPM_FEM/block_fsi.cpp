@@ -318,6 +318,7 @@ void MPMFEMBlockFSI::CalFSIForce() {
             MakeSF(this->grid_, m, xyp, ncm, nenode, sf, dsf);
 
             std::array<double, 3> grad_phi{};
+            double sf_chi = 0.0e0;  // shape weight on constrained nodes
             double phi_k = 0.0e0, pres_k = 0.0e0;
             std::array<std::array<double, 3>, 3> grad_vel_k{};
             for (int ni = 0; ni < nenode; ni++) {
@@ -330,6 +331,7 @@ void MPMFEMBlockFSI::CalFSIForce() {
                 phi_k += sfi * this->fluid_.nphi[nid];
                 // Indicator of the constrained set, so the full constraint reaction reaches the solid.
                 const double chi = (this->solid_.nphi[nid] > this->phi_cut) ? 1.0e0 : 0.0e0;
+                sf_chi += sfi * chi;
                 for (int d = 0; d < 3; ++d) { grad_phi[d] += dsf[ni][d] * chi; }
                 // --- Pressure ---
                 pres_k += sfi * this->fluid_.npres_k[nid];
@@ -356,9 +358,15 @@ void MPMFEMBlockFSI::CalFSIForce() {
 
             const std::array<double, 3> stress_gradient = {DotVec3(sts_k[0], grad_phi), DotVec3(sts_k[1], grad_phi),
                                                            DotVec3(sts_k[2], grad_phi)};
+            // Guard the division: a constrained node with zero shape weight would give 0/0.
+            if (sf_chi <= 0.0e0) { continue; }
+            // Renormalize the shape functions over the constrained nodes: the full point force reaches
+            // nodes with substantial solid mass instead of near-empty nodes outside the set.
             for (int ni = 0; ni < nenode; ++ni) {
+                if (this->solid_.nphi[ncm[ni]] <= this->phi_cut) { continue; }
+                const double weight = sf[ni] / sf_chi;
                 for (int d = 0; d < 3; ++d) {
-                    this->nfsi_force[ncm[ni] + d * cmesh.nodec] += G_Weight * sf[ni] * stress_gradient[d];
+                    this->nfsi_force[ncm[ni] + d * cmesh.nodec] += G_Weight * weight * stress_gradient[d];
                 }
             }
         }

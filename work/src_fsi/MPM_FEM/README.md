@@ -79,9 +79,13 @@ rows, so the PETSc and native paths treat them as Dirichlet values.
 - Fluid stress at `n + alpha_f` (blended from `nvel`/`npres` and `nvel_k`/`npres_k`):
   `sigma = mu (grad v + grad v^T) - p I`, with
   `mu` blended from `rmul`/`rmug` by `nphi`.
-- The force is integrated over the fluid quadrature points with weight
-  `cell volume / (npxye_x * npxye_y * npxye_z)`, multiplied by the solid `nphi` of
-  the node, and set to zero where `nphi < phi_cut`.
+- The force density is `sigma . grad chi`, where `chi` is the constrained-set
+  indicator (solid `nphi > phi_cut`). It is integrated over the fluid quadrature
+  points with weight `cell volume / (npxye_x * npxye_y * npxye_z)`.
+- Each point force is distributed with the shape functions renormalized over the
+  constrained nodes, `w_i = sf_i chi_i / sum_j sf_j chi_j`. The total force is
+  conserved, and near-empty nodes outside the set receive no force, which keeps
+  `f / m` bounded independently of `mtol`.
 
 ### Solid Side (`FSISolid`)
 
