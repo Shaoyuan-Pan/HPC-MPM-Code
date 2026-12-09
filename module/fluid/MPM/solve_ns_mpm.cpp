@@ -5,6 +5,7 @@
 #include "module/mpi_data.h"
 #include "module/shape_function.h"
 #include "module/solver/crsmat.h"
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <mpi.h>
@@ -55,7 +56,6 @@ void StabilizedMPM::CommitNodalPressure() {
 
     return;
 }
-
 
 void StabilizedMPM::SolveNS(const TimeState &ts) {
 
@@ -214,6 +214,15 @@ void StabilizedMPM::AssembleSystem(CrsMat &mat, const std::vector<double> &nvel_
         npres_af[n] = af0 * this->npres[n] + af * this->npres_k[n];
     }
 
+    // Step-start volume fraction C, solid included
+    std::vector<double> nconc(cmesh.nodec, 0.0e0);
+    if (this->density_correction) {
+        for (int n = 0; n < cmesh.nodec; n++) {
+            const double vof = this->nvof[n] + (this->nvof_solid.empty() ? 0.0e0 : this->nvof_solid[n]);
+            nconc[n] = vof / cmesh.nvol[n];
+        }
+    }
+
     int nenode;
     std::vector<int> ncm;
     std::vector<double> sf;
@@ -231,6 +240,7 @@ void StabilizedMPM::AssembleSystem(CrsMat &mat, const std::vector<double> &nvel_
             double massp = this->mass[pid];
 
             double pres_k = 0.0e0;
+            double conc_k = 0.0e0;
             std::array<double, 3> accel_k{};
             std::array<double, 3> grad_pres_k{};
             std::array<std::array<double, 3>, 3> grad_vel_k{};
@@ -242,6 +252,8 @@ void StabilizedMPM::AssembleSystem(CrsMat &mat, const std::vector<double> &nvel_
                 double dsfi3 = dsf[ni][2];
                 // --- Pressure ----
                 pres_k += sfi * npres_af[nid];
+                // --- Volume fraction ---
+                conc_k += sfi * nconc[nid];
                 // --- Acceleration ---
                 accel_k[0] += sfi * naccel_am[nid + cmesh.nuc];
                 accel_k[1] += sfi * naccel_am[nid + cmesh.nvc];
@@ -261,6 +273,8 @@ void StabilizedMPM::AssembleSystem(CrsMat &mat, const std::vector<double> &nvel_
                 grad_vel_k[2][1] += dsfi2 * nvel_af[nid + cmesh.nwc];
                 grad_vel_k[2][2] += dsfi3 * nvel_af[nid + cmesh.nwc];
             }
+            // --- Continuity residual: div u - max(C - 1, 0) / dt ---
+            const double continuity = TraceMat3(grad_vel_k) - std::max(conc_k - 1.0e0, 0.0e0) * params.dti;
             // --- Deviatoric stress ---
             std::array<std::array<double, 3>, 3> stress_k{};
             for (int i = 0; i < 3; i++) {
@@ -352,11 +366,11 @@ void StabilizedMPM::AssembleSystem(CrsMat &mat, const std::vector<double> &nvel_
                            - sfi * massp * fy;
                 RHS_G[2] = volp * (dsfi1 * stress_k[2][0] + dsfi2 * stress_k[2][1] + dsfi3 * stress_k[2][2]) //
                            - sfi * massp * fz;
-                RHS_G[3] = volp * sfi * TraceMat3(grad_vel_k);
+                RHS_G[3] = volp * sfi * continuity;
 
-                RHS_S[0] = volp * t2 * dsfi1 * TraceMat3(grad_vel_k);
-                RHS_S[1] = volp * t2 * dsfi2 * TraceMat3(grad_vel_k);
-                RHS_S[2] = volp * t2 * dsfi3 * TraceMat3(grad_vel_k);
+                RHS_S[0] = volp * t2 * dsfi1 * continuity;
+                RHS_S[1] = volp * t2 * dsfi2 * continuity;
+                RHS_S[2] = volp * t2 * dsfi3 * continuity;
                 RHS_S[3] = t1 * massp * (dsfi1 * (accel_k[0] - fx) + dsfi2 * (accel_k[1] - fy) + dsfi3 * (accel_k[2] - fz)) //
                            + t1 * volp * (dsfi1 * grad_pres_k[0] + dsfi2 * grad_pres_k[1] + dsfi3 * grad_pres_k[2]);
 

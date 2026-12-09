@@ -119,7 +119,7 @@ void StabilizedMPM::Node2Particle(const TimeState &ts) {
     std::vector<std::array<double, 3>> disp_corr;
     VectorAssign(this->num, disp_corr);
     // disp_corr = this->DeltaCorrectionPST();
-    disp_corr = this->PairwiseRepulsivePST(displ);
+    if (!this->density_correction) { disp_corr = this->PairwiseRepulsivePST(displ); }
 
     this->implicit_.CommitParticleKinematics(*this, accel_old, displ, disp_corr);
 

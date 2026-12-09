@@ -2,7 +2,6 @@
 #include "module/cal_mat.h"
 #include "module/dataset.h"
 #include "module/material_point.h"
-#include "module/mpi_data.h"
 #include "module/shape_function.h"
 
 #include <algorithm>
@@ -78,7 +77,8 @@ void MaterialPoint::ConstrainPSTBoundaryDisplacement(const std::array<double, 3>
     for (int i = 0; i < 3; i++) {
         const bool near_lower_wall = particle_coord[i] - mesh.xyminw[i] < mesh.dxy[i];
         const bool near_upper_wall = mesh.xymaxw[i] - particle_coord[i] < mesh.dxy[i];
-        if (near_lower_wall || near_upper_wall) { disp_corr[i] = 0.0e0; }
+        // Block only motion into the wall; shifting away from it stays allowed.
+        if ((near_lower_wall && disp_corr[i] < 0.0e0) || (near_upper_wall && disp_corr[i] > 0.0e0)) { disp_corr[i] = 0.0e0; }
     }
 
     return;
@@ -93,16 +93,7 @@ std::vector<std::array<double, 3>> MaterialPoint::PairwiseRepulsivePST(const std
     VectorAssign(this->num, disp_corr);
 
     // -------------------------------------------------------------------------
-    // 1. Surface particle normals
-    // -------------------------------------------------------------------------
-    this->CalNodalUnitNormal();
-
-    std::vector<std::array<double, 3>> particle_normal;
-    std::vector<double> surface_weight;
-    this->CalPointUnitNormal(particle_normal, surface_weight);
-
-    // -------------------------------------------------------------------------
-    // 2. Ghost particle communication
+    // 1. Ghost particle communication
     // -------------------------------------------------------------------------
     const std::vector<mpm_dlb::Region> &regions = part.regions;
     std::vector<std::array<double, 3>> peer_min(part.isb);
@@ -181,7 +172,7 @@ std::vector<std::array<double, 3>> MaterialPoint::PairwiseRepulsivePST(const std
     const int np_total = this->num + nghost;
 
     // -------------------------------------------------------------------------
-    // 3. Spatial hash grid
+    // 2. Spatial hash grid
     // -------------------------------------------------------------------------
     std::array<double, 3> box_min{};
     std::array<double, 3> box_max{};
@@ -225,7 +216,7 @@ std::vector<std::array<double, 3>> MaterialPoint::PairwiseRepulsivePST(const std
     for (int jp = 0; jp < nghost; jp++) { InsertParticle(this->num + jp, bufr[jp]); }
 
     // -------------------------------------------------------------------------
-    // 4. Pairwise displacement
+    // 3. Pairwise displacement
     // -------------------------------------------------------------------------
     const double gamma_s = 50.0e0;
 
@@ -290,7 +281,7 @@ std::vector<std::array<double, 3>> MaterialPoint::PairwiseRepulsivePST(const std
     }
 
     // -------------------------------------------------------------------------
-    // 5. Interface and wall tangential projection
+    // 4. Wall constraint (no motion into the wall) and advection-based limiter
     // -------------------------------------------------------------------------
     for (int n = 0; n < this->num; n++) {
         this->ConstrainPSTBoundaryDisplacement(this->coord[n], disp_corr[n]);

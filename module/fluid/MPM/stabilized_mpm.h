@@ -31,6 +31,12 @@ class StabilizedMPM : public MaterialPoint, public NonlinearProblem {
     std::vector<int> blocks; // target scalar block indices
     int rhs_start;           // first target component index
 
+    // Step-start solid control-point volume (empty without a solid phase)
+    std::vector<double> nvof_solid;
+
+    // One-sided density correction; replaces PST
+    bool density_correction = true;
+
     /**
      * @brief Configure the MPM Navier-Stokes system and inflow buffer on this rank's grid.
      * @param grid   Grid of this rank (background mesh, control points and partition).
@@ -226,6 +232,10 @@ class StabilizedMPM : public MaterialPoint, public NonlinearProblem {
     //   private:
     /**
      * @brief Assemble stabilized Navier-Stokes matrix and RHS.
+     *
+     * With `density_correction`, the continuity and LSIC residuals use div u - max(C - 1, 0) / dt,
+     * where C = (nvof + nvof_solid) / nvol is the step-start volume fraction (RHS only).
+     *
      * @param mat Target system, cleared by the caller before assembly.
      * @param naccel_k Nodal acceleration at the current endpoint iterate.
      * @param nvel_k Nodal velocity at the current endpoint iterate.
