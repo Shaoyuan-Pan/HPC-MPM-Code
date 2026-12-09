@@ -309,15 +309,18 @@ BC lists are collected before every solve so owner-specific constraints can chan
 
 ## Current PETSc Solver Configuration
 
-`BuildKSPSolver()` initially selects outer `KSPFGMRES` with `rtol=1e-10`,
-`atol=1e-15`, `divtol=1e6` and `max_it=1000`, then reads options.
+`BuildKSPSolver()` initially selects outer `KSPFGMRES` with restart 200, `rtol=1e-10`,
+`atol=1e-15`, `divtol=1e6` and `max_it=1000`, then reads options. The restart is
+set before the owner's PC callback, so an owner or `-ksp_gmres_restart` can change it.
+When the reduced path rebuilds the KSP it carries over the type, prefix, tolerances
+and the GMRES/FGMRES restart.
 A physical solve may set outer tolerances later.
 The owner supplies the actual PETSc PC type; no separate field-split switch is stored.
 
 | Owner/system | Current PC |
 |--------------|------------|
 | Base `MaterialPoint` callback | HYPRE/BoomerAMG |
-| `StabilizedMPM::NS_` | Velocity/pressure lower Schur, PETSc SELFP; child PREONLY + BoomerAMG |
+| `StabilizedMPM::NS_` | Velocity/pressure lower Schur, PETSc SELFP; velocity PREONLY + ASM overlap 1 / ILU(1) (RCM, nonzero shift `1e-3`), pressure PREONLY + BoomerAMG |
 | `StabilizedFEM::NS_` | Velocity/pressure lower Schur, PETSc SELFP; velocity PREONLY + ASM/ILU(0), pressure PREONLY + BoomerAMG |
 | `ImplicitSolidMPM::SM_` | ASM overlap 1; local PREONLY + ILU(1), nonzero shift `1e-3` |
 

@@ -29,8 +29,13 @@ void StabilizedMPM::ConfigurePreconditioner(CrsMat &mat, PC pc) {
         if (!given) { PetscOptionsSetValue(nullptr, name, value); }
     };
     set_default("-fieldsplit_velocity_ksp_type", "preonly");
-    set_default("-fieldsplit_velocity_pc_type", "hypre");
-    set_default("-fieldsplit_velocity_pc_hypre_type", "boomeramg");
+    set_default("-fieldsplit_velocity_pc_type", "asm");
+    set_default("-fieldsplit_velocity_pc_asm_overlap", "1");
+    set_default("-fieldsplit_velocity_sub_pc_type", "ilu");
+    set_default("-fieldsplit_velocity_sub_pc_factor_levels", "1");
+    set_default("-fieldsplit_velocity_sub_pc_factor_mat_ordering_type", "rcm");
+    set_default("-fieldsplit_velocity_sub_pc_factor_shift_type", "nonzero");
+    set_default("-fieldsplit_velocity_sub_pc_factor_shift_amount", "1e-3");
     set_default("-fieldsplit_pressure_ksp_type", "preonly");
     set_default("-fieldsplit_pressure_pc_type", "hypre");
     set_default("-fieldsplit_pressure_pc_hypre_type", "boomeramg");

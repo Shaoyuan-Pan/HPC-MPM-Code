@@ -269,11 +269,15 @@ PetscErrorCode CrsMat::SolveReducedSystem(Mat a, Vec b, Vec x, int NR_it, int is
         PetscCall(KSPGetOptionsPrefix(this->ksp, &old_prefix));
         const std::string type = old_type ? old_type : KSPFGMRES;
         const std::string prefix = old_prefix ? old_prefix : "";
+        const bool gmres_family = type == KSPFGMRES || type == KSPGMRES;
+        PetscInt restart = 0;
+        if (gmres_family) { PetscCall(KSPGMRESGetRestart(this->ksp, &restart)); }
         PetscCall(KSPDestroy(&this->ksp));
         PetscCall(KSPCreate(MPI_COMM_WORLD, &this->ksp));
         PetscCall(KSPSetType(this->ksp, type.c_str()));
         PetscCall(KSPSetOptionsPrefix(this->ksp, prefix.c_str()));
         PetscCall(KSPSetTolerances(this->ksp, rtol, atol, dtol, max_it));
+        if (gmres_family) { PetscCall(KSPGMRESSetRestart(this->ksp, restart)); }
         PetscCall(this->ConfigureReducedPreconditioner());
     } else {
         // Same layout within the step: keep the step-start numerical PC; Krylov uses the current operator.

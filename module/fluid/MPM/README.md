@@ -151,7 +151,11 @@ applied in `Node2Particle`.
 ### Linear Solve (`SolveSystem`)
 
 The MPM fluid default is PETSc/FGMRES with a lower velocity/pressure Schur split.
-Both child PCs use PREONLY + HYPRE/BoomerAMG; PETSc SELFP supplies the pressure Pmat.
+The velocity child uses PREONLY + ASM (overlap 1) with local ILU(1), RCM ordering and a
+nonzero shift `1e-3`; the pressure child uses PREONLY + HYPRE/BoomerAMG. PETSc SELFP supplies
+the pressure Pmat. The outer FGMRES restarts every 200 iterations. In the h = 0.02 m dam break
+this replaced BoomerAMG on the velocity block, which stalled at the 1000-iteration limit
+(KSP reason -3) after the wall impact.
 PETSc uses its default scalar diagonal approximation for `A_00`, with no
 additional pressure shift. FEM also uses unshifted SELFP and its own PC cadence.
 

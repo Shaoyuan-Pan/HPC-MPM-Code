@@ -315,6 +315,7 @@ void CrsMat::BuildKSPSolver() {
     KSPSetOperators(this->ksp, this->petsc_mat, this->petsc_mat);
 
     KSPSetType(this->ksp, KSPFGMRES);
+    KSPGMRESSetRestart(this->ksp, 200); // owners and options may override
 
     PC pc;
     KSPGetPC(this->ksp, &pc);
