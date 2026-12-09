@@ -169,7 +169,7 @@ refresh, and full-vector recovery. Never classify compact fields using
 3. Interpolate pressure, displacement, acceleration, and velocity back to particles (scheme-aware).
 4. Recompute APIC `inv_Dmat` if needed.
 5. Compute a particle-shifting correction only when `density_correction` is false (`PairwiseRepulsivePST`; `DeltaCorrectionPST` is available but commented out in `Node2Particle`); otherwise the correction stays zero.
-6. Commit particle kinematics (`implicit_.CommitParticleKinematics`), which updates FLIP velocity and adds displacement plus the supplied shifting correction to positions. The correction array must contain one entry per particle; the current commit routine does not reject shifting-induced domain crossings.
+6. Commit particle kinematics (`implicit_.CommitParticleKinematics`), which updates FLIP velocity and adds displacement plus the supplied shifting correction to positions. The correction array is either empty (no shifting, the case when `density_correction` is true) or holds one entry per particle; the current commit routine does not reject shifting-induced domain crossings.
 
 The shared commit does not apply a closed-face coordinate clamp. Applying nodal velocity/displacement BCs does not by itself
 guarantee that a finite PIC displacement stays inside the domain. Particle
