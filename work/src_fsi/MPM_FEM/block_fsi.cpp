@@ -318,7 +318,7 @@ void MPMFEMBlockFSI::CalFSIForce() {
             MakeSF(this->grid_, m, xyp, ncm, nenode, sf, dsf);
 
             std::array<double, 3> grad_phi{};
-            double sf_chi = 0.0e0;  // shape weight on constrained nodes
+            double sf_chi = 0.0e0; // shape weight on constrained nodes
             double phi_k = 0.0e0, pres_k = 0.0e0;
             std::array<std::array<double, 3>, 3> grad_vel_k{};
             for (int ni = 0; ni < nenode; ni++) {
@@ -360,14 +360,13 @@ void MPMFEMBlockFSI::CalFSIForce() {
                                                            DotVec3(sts_k[2], grad_phi)};
             // Guard the division: a constrained node with zero shape weight would give 0/0.
             if (sf_chi <= 0.0e0) { continue; }
-            // Renormalize the shape functions over the constrained nodes: the full point force reaches
-            // nodes with substantial solid mass instead of near-empty nodes outside the set.
+            // Renormalize the shape functions over the constrained nodes
             for (int ni = 0; ni < nenode; ++ni) {
                 if (this->solid_.nphi[ncm[ni]] <= this->phi_cut) { continue; }
-                const double weight = sf[ni] / sf_chi;
-                for (int d = 0; d < 3; ++d) {
-                    this->nfsi_force[ncm[ni] + d * cmesh.nodec] += G_Weight * weight * stress_gradient[d];
-                }
+                const double weight = G_Weight * sf[ni] / sf_chi;
+                this->nfsi_force[ncm[ni] + cmesh.nuc] += weight * stress_gradient[0];
+                this->nfsi_force[ncm[ni] + cmesh.nvc] += weight * stress_gradient[1];
+                this->nfsi_force[ncm[ni] + cmesh.nwc] += weight * stress_gradient[2];
             }
         }
     }
