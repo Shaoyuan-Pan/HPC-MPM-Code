@@ -51,5 +51,7 @@ class NonlinearProblem {
  * @param problem Problem providing the Newton steps.
  * @param ts Current time state passed to every assembly.
  * @param max_it Last Newton iteration index; the loop performs at most max_it + 1 assemblies.
+ * @param initialize Set the initial unknowns through BeginNewtonStep(); false reuses the current iterate.
  */
-void SolveNewton(NonlinearProblem &problem, const TimeState &ts, int max_it);
+void SolveNewton(NonlinearProblem &problem, const TimeState &ts, //
+                 int max_it, bool initialize = true);

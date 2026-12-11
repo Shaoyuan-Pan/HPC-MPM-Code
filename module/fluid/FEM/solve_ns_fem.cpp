@@ -30,7 +30,7 @@ void StabilizedFEM::ConfigurePreconditioner(CrsMat &mat, PC pc) {
     PCFieldSplitSetFields(pc, "velocity", 3, velocity_fields, velocity_fields);
     PCFieldSplitSetFields(pc, "pressure", 1, &pressure_field, &pressure_field);
     PCFieldSplitSetType(pc, PC_COMPOSITE_SCHUR);
-    PCFieldSplitSetSchurFactType(pc, PC_FIELDSPLIT_SCHUR_FACT_LOWER);
+    PCFieldSplitSetSchurFactType(pc, PC_FIELDSPLIT_SCHUR_FACT_UPPER);
     PCFieldSplitSetSchurPre(pc, PC_FIELDSPLIT_SCHUR_PRE_SELFP, nullptr);
 
     // Defaults only: options given on the command line take precedence.
@@ -59,7 +59,9 @@ void StabilizedFEM::BeginNewtonStep() {
     VectorAssign(cmesh.nodec, this->npres_k);
     this->r0r = 0.0e0;
 
-    this->nvel_k = this->nvel;
+    for (int n = 0; n < cmesh.nodec * 3; n++) {
+        this->nvel_k[n] = this->nvel[n] + this->params_.dt * this->naccel[n];
+    }
     this->npres_k = this->npres;
 
     return;

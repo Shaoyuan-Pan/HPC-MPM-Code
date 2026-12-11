@@ -12,6 +12,7 @@
 #include "module/cal_mat.h"
 #include "module/dataset.h"
 #include "module/fluid/FEM/stabilized_fem.h"
+#include "module/implicit/newton_solver.h"
 #include "module/mesh.h"
 #include "module/mpi_data.h"
 #include "module/relaxation.h"
@@ -98,10 +99,11 @@ void MPMFEMBlockFSI::SolveFSISystem(const TimeState &ts) {
     std::vector<double> u_s_old = this->fsi_intf.fbc;
     u_s_older = u_s_old; // depth-two history starts from the imposed velocity, not zero
 
+    this->fluid_.BeginNewtonStep();
     this->solid_.SM_.force_rebuild_next_ = true;
     for (int block_it = 0; block_it <= this->max_block_iter; block_it++) {
 
-        this->fluid_.SolveNS(ts);
+        SolveNewton(this->fluid_, ts, this->fluid_.max_NR_it, false);
 
         this->CalFSIForce();
 
