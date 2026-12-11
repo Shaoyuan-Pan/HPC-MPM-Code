@@ -24,8 +24,7 @@ class MaterialPoint {
      * @param params Run parameters of this run (time step, tolerances, body force).
      */
     MaterialPoint(const Grid &grid, const RunParams &params)
-        : grid_(grid), params_(params), flip(grid.cmesh, params), pic(grid.cmesh), apic(grid.cmesh),
-          tpic(grid.cmesh) {}
+        : grid_(grid), params_(params), flip(grid.cmesh, params), pic(grid.cmesh), apic(grid.cmesh), tpic(grid.cmesh) {}
 
     // --- MPI part ---
     ParticleCommunication par_comm_;
@@ -373,7 +372,6 @@ class MaterialPoint {
      */
     void ConstrainPSTBoundaryDisplacement(const std::array<double, 3> &particle_coord, std::array<double, 3> &disp_corr) const;
 
-
     /**
      * @brief Compute a particle-shifting correction to regularize particle distribution.
      *
@@ -381,9 +379,12 @@ class MaterialPoint {
      * "Stabilized mixed material point method for incompressible fluid flow analysis,"
      * Computer Methods in Applied Mechanics and Engineering, 419, 116644, 2024.
      *
+     * @param other_vof Nodal volume occupied by another phase, e.g. the step-start solid volume seen by the
+     *        fluid in FSI; empty for a single phase. At each node the over-filling (own + other - nodal volume)
+     *        is capped by this phase's own volume, since only this phase's particles are shifted.
      * @return Correction displacement for each particle, with Cartesian boundary-normal components removed.
      */
-    std::vector<std::array<double, 3>> DeltaCorrectionPST() const;
+    std::vector<std::array<double, 3>> DeltaCorrectionPST(const std::vector<double> &other_vof = {}) const;
 
     /**
      * @brief Compute a pairwise repulsive particle-shifting correction.
@@ -402,7 +403,7 @@ class MaterialPoint {
     // ----------------------------------
 
     // ----- Control point variable -----
-    std::vector<double> nmass, nvof, nmome, nvel,   //
+    std::vector<double> nmass, nvof, nmome, nvel,    //
         ndispl, npres, nphi, nnormal, nrigid_normal, //
         naccel, nforce, nvel_vtk, npres_vtk, nphi_vtk;
 

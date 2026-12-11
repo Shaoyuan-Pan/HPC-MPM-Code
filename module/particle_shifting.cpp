@@ -10,7 +10,7 @@
 #include <mpi.h>
 #include <vector>
 
-std::vector<std::array<double, 3>> MaterialPoint::DeltaCorrectionPST() const {
+std::vector<std::array<double, 3>> MaterialPoint::DeltaCorrectionPST(const std::vector<double> &other_vof) const {
     const Mesh &mesh = this->grid_.mesh;
     const ControlMesh &cmesh = this->grid_.cmesh;
     const Partition &part = this->grid_.part;
@@ -18,7 +18,8 @@ std::vector<std::array<double, 3>> MaterialPoint::DeltaCorrectionPST() const {
     std::vector<double> nei(cmesh.nodec, 0.0e0);
     double eu_norm = 0.0e0;
     for (int i = 0; i < cmesh.nodec; i++) {
-        nei[i] = std::max(0.0e0, -cmesh.nvol[i] + this->nvof[i]);
+        const double occupied = this->nvof[i] + (other_vof.empty() ? 0.0e0 : other_vof[i]);
+        nei[i] = std::min(std::max(0.0e0, occupied - cmesh.nvol[i]), this->nvof[i]);
         eu_norm += (nei[i] * nei[i]) * part.dbc[i];
     }
 

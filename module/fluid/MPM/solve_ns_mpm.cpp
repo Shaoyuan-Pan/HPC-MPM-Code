@@ -8,7 +8,6 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <mpi.h>
 #include <vector>
 
 using namespace stabilizedmpm;

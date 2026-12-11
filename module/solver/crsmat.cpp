@@ -106,7 +106,9 @@ void CrsMat::BuildNaturalGlobalMaps(const std::vector<int> &node_l2g) {
     for (int n = 0; n < cmesh.nodec; ++n) {
         const PetscInt global_node = static_cast<PetscInt>(node_l2g[n]);
         this->natural_block_gids[n] = global_node;
-        for (int var = 0; var < this->ndof; ++var) { this->natural_var_gids[n + var * cmesh.nodec] = global_node * this->ndof + var; }
+        for (int var = 0; var < this->ndof; ++var) {
+            this->natural_var_gids[n + var * cmesh.nodec] = global_node * this->ndof + var;
+        }
     }
 
     return;
@@ -292,8 +294,8 @@ void CrsMat::BuildPetscMat() {
     // owned-first PETSc-local numbering built in BuildPetscLocalMaps.
     ISLocalToGlobalMappingCreate(MPI_COMM_WORLD, this->ndof, cmesh.nodec, this->petsc_local_block_gids.data(), PETSC_COPY_VALUES,
                                  &this->petsc_block_lgmap_);
-    ISLocalToGlobalMappingCreate(MPI_COMM_WORLD, 1, cmesh.nodec * this->ndof, this->petsc_local_var_gids.data(), PETSC_COPY_VALUES,
-                                 &this->petsc_var_lgmap_);
+    ISLocalToGlobalMappingCreate(MPI_COMM_WORLD, 1, cmesh.nodec * this->ndof, this->petsc_local_var_gids.data(),
+                                 PETSC_COPY_VALUES, &this->petsc_var_lgmap_);
 
     MatSetLocalToGlobalMapping(this->petsc_mat, this->petsc_block_lgmap_, this->petsc_block_lgmap_);
     VecSetLocalToGlobalMapping(this->petsc_b, this->petsc_var_lgmap_);
@@ -321,7 +323,7 @@ void CrsMat::BuildKSPSolver() {
     KSPGetPC(this->ksp, &pc);
     this->ConfigurePreconditioner(pc);
 
-    KSPSetTolerances(this->ksp, 1.0e-10, 1.0e-15, 1.0e6, 1000);
+    KSPSetTolerances(this->ksp, 1.0e-10, 1.0e-15, 1.0e6, 500);
 
     KSPSetFromOptions(this->ksp);
 

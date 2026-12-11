@@ -28,6 +28,11 @@ Their local ILU factors use RCM ordering and nonzero shift `1e-3`.
 The inner tolerances below control preconditioning work; physical acceptance
 is determined separately by the four Newton residuals.
 
+In the outer tolerances below, `r0` and `r` are the scaled RHS norms of NR0
+and of the current correction. Corrections after NR0 stop at the absolute level
+NR0 reached, but never require more than two orders below their own RHS; a
+tighter target tends to stagnate near round-off and end in KSP reason -3.
+
 ## File Inventory
 
 | File | Responsibility |
@@ -108,6 +113,8 @@ Current launch settings use the source defaults:
 |---------|-------|
 | Mass activity | Absolute nodal mass strictly greater than `mtol` |
 | Outer restart | 200 |
+| Outer relative tolerance, NR0 / later | `1e-8` (contact) or `1e-10` / `1e-4` |
+| Outer absolute tolerance, NR0 / later | `1e-12` (contact) or `1e-15` / additionally `min(1e-8 r0, 1e-2 r)` |
 | Fluid tolerance / maximum / restart | 0.5 / 200 / 100 |
 | Fluid orthogonalization | Classical Gram-Schmidt with refinement always |
 | Velocity / pressure local ILU fill / ordering | 1 / RCM for both |

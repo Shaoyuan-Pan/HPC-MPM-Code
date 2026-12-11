@@ -112,10 +112,7 @@ int MPMMPMMonolithicFSI::SolveSystem(int NR_it, int istep) {
     }
     MPI_Allreduce(MPI_IN_PLACE, &has_contact, 1, MPI_CXX_BOOL, MPI_LOR, MPI_COMM_WORLD);
 
-    const double ref_tol = has_contact ? 1.0e-8 : 1.0e-10;
-    const double abs_tol = has_contact ? 1.0e-12 : 1.0e-15;
-    const double div_tol = NR_it == 0 ? 1.0e6 : PETSC_UNLIMITED;
-    KSPSetTolerances(this->fsi_sys.ksp, ref_tol, abs_tol, div_tol, 300);
+    this->SetLinearTolerances(NR_it, has_contact);
     const int iter = this->fsi_sys.SolveSystem(NR_it, istep);
 
     KSPConvergedReason reason;
@@ -216,6 +213,37 @@ void MPMMPMMonolithicFSI::ScaleSystem() {
         // Keep zero correction initial guess.
         this->fsi_sys.x_lhs[n] = this->fixed_dof[n] ? 0.0 : this->fsi_sys.x_lhs[n] / this->column_scale[n];
     }
+}
+
+double MPMMPMMonolithicFSI::ScaledRHSNorm() const {
+    const ControlMesh &cmesh = this->grid_.cmesh;
+
+    double sum = 0.0;
+    for (int n : this->fsi_sys.owned_natural_ids) {
+        for (int d = 0; d < this->fsi_sys.ndof; d++) {
+            const int i = n + d * cmesh.nodec;
+            if (!this->fixed_dof[i]) { sum += this->fsi_sys.b_rhs[i] * this->fsi_sys.b_rhs[i]; }
+        }
+    }
+    MPI_Allreduce(MPI_IN_PLACE, &sum, 1, MPI_DOUBLE, MPI_SUM, MPI_COMM_WORLD);
+
+    return std::sqrt(sum);
+}
+
+void MPMMPMMonolithicFSI::SetLinearTolerances(int NR_it, bool has_contact) {
+    const double rhs_norm = this->ScaledRHSNorm();
+
+    double ref_tol = has_contact ? 1.0e-8 : 1.0e-10;
+    double abs_tol = has_contact ? 1.0e-12 : 1.0e-15;
+    double div_tol = 1.0e6;
+    if (NR_it == 0) {
+        this->rhs0_norm = rhs_norm;
+    } else {
+        ref_tol = 1.0e-4;
+        abs_tol = std::max(abs_tol, std::min(1.0e-8 * this->rhs0_norm, 1.0e-2 * rhs_norm));
+        div_tol = PETSC_UNLIMITED;
+    }
+    KSPSetTolerances(this->fsi_sys.ksp, ref_tol, abs_tol, div_tol, 300);
 }
 
 void MPMMPMMonolithicFSI::BCResidualSet(std::vector<double> &rr) {
