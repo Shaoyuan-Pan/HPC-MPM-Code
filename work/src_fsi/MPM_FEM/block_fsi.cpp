@@ -98,7 +98,6 @@ void MPMFEMBlockFSI::SolveFSISystem(const TimeState &ts) {
     std::vector<double> u_s_old = this->fsi_intf.fbc;
     u_s_older = u_s_old; // depth-two history starts from the imposed velocity, not zero
 
-    this->fluid_.NS_.force_rebuild_next_ = true;
     this->solid_.SM_.force_rebuild_next_ = true;
     for (int block_it = 0; block_it <= this->max_block_iter; block_it++) {
 
