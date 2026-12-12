@@ -92,7 +92,6 @@ void MPMMPMMonolithicFSI::ConfigurePreconditioner(CrsMat &mat, PC pc) {
 
 int MPMMPMMonolithicFSI::SolveSystem(int NR_it, int istep) {
     const ControlMesh &cmesh = this->grid_.cmesh;
-    const RunParams &params = this->params_;
 
     this->BCResidualSet(this->fsi_sys.b_rhs);
     std::vector<double> residual = this->fsi_sys.b_rhs;
@@ -101,21 +100,6 @@ int MPMMPMMonolithicFSI::SolveSystem(int NR_it, int istep) {
     VectorAssign(cmesh.nodec * this->fsi_sys.ndof, this->fsi_sys.x_lhs);
     this->ScaleSystem();
 
-    bool has_contact = false;
-    for (int n = 0; n < cmesh.nodec; n++) {
-        if (this->fluid_.nmass[n] > params.mtol && //
-            this->solid_.nmass[n] > params.mtol && //
-            this->nlm_lump[n] > 0.0e0) {
-            has_contact = true;
-            break;
-        }
-    }
-    MPI_Allreduce(MPI_IN_PLACE, &has_contact, 1, MPI_CXX_BOOL, MPI_LOR, MPI_COMM_WORLD);
-
-    const double ref_tol = has_contact ? 1.0e-8 : 1.0e-10;
-    const double abs_tol = has_contact ? 1.0e-12 : 1.0e-15;
-    const double div_tol = NR_it == 0 ? 1.0e6 : PETSC_UNLIMITED;
-    KSPSetTolerances(this->fsi_sys.ksp, ref_tol, abs_tol, div_tol, 300);
     const int iter = this->fsi_sys.SolveSystem(NR_it, istep);
 
     KSPConvergedReason reason;
