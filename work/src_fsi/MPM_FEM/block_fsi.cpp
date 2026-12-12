@@ -100,6 +100,8 @@ void MPMFEMBlockFSI::SolveFSISystem(const TimeState &ts) {
     u_s_older = u_s_old; // depth-two history starts from the imposed velocity, not zero
 
     this->fluid_.BeginNewtonStep();
+    // The solid-covered (fixed) fluid nodes may change between steps; do not reuse last step's preconditioner.
+    this->fluid_.NS_.force_rebuild_next_ = true;
     this->solid_.SM_.force_rebuild_next_ = true;
     for (int block_it = 0; block_it <= this->max_block_iter; block_it++) {
 
