@@ -9,8 +9,6 @@ void MPMMPMMonolithicFSI::ConfigurePreconditioner(CrsMat &mat, PC pc) {
     KSPSetOptionsPrefix(mat.ksp, "fsi_");
     PCSetOptionsPrefix(pc, "fsi_");
     KSPGMRESSetRestart(mat.ksp, 200);
-    // Tolerances stay the CrsMat defaults; CrsMat loosens them for NR_it > 0 (inexact Newton).
-    KSPSetTolerances(mat.ksp, PETSC_CURRENT, PETSC_CURRENT, PETSC_CURRENT, 300);
     PCSetType(pc, PCFIELDSPLIT);
     PCFieldSplitSetBlockSize(pc, 1);
     mat.field_splits = {{"fluid", {0, 1, 2, 3}, {{"0", {0, 1, 2}}, {"1", {3}}}},

@@ -317,7 +317,7 @@ void CrsMat::BuildKSPSolver() {
     KSPSetType(this->ksp, KSPFGMRES);
     KSPGMRESSetRestart(this->ksp, 200); // owners and options may override
 
-    KSPSetTolerances(this->ksp, 1.0e-10, 1.0e-15, 1.0e6, 500); // owners and options may override
+    KSPSetTolerances(this->ksp, 1.0e-10, 1.0e-15, 1.0e6, 500); // same max_it for every system; options may override
 
     PC pc;
     KSPGetPC(this->ksp, &pc);
