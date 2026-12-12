@@ -28,7 +28,6 @@ void StabilizedFEM::ConfigurePreconditioner(CrsMat &mat, PC pc) {
     PCFieldSplitSetFields(pc, "velocity", 3, velocity_fields, velocity_fields);
     PCFieldSplitSetFields(pc, "pressure", 1, &pressure_field, &pressure_field);
     PCFieldSplitSetType(pc, PC_COMPOSITE_MULTIPLICATIVE);
-    KSPSetTolerances(mat.ksp, PETSC_CURRENT, PETSC_CURRENT, PETSC_CURRENT, 100);
     KSPGMRESSetCGSRefinementType(mat.ksp, KSP_GMRES_CGS_REFINE_ALWAYS);
 
     const char *options[][2] = {{"-fieldsplit_velocity_ksp_type", "preonly"},
