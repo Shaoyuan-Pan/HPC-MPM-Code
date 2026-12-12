@@ -48,45 +48,92 @@ void CrsMat::BuildActiveRowMask() {
 
 void CrsMat::AssemblePetscMat() { this->owner_->AssemblePetscMat(*this); }
 
-void MaterialPoint::AssemblePetscMat(CrsMat &mat) {
-    const ControlMesh &cmesh = this->grid_.cmesh;
+bool CrsMat::CooPatternChanged() {
+    PetscObjectId id;
+    PetscObjectGetId(reinterpret_cast<PetscObject>(this->petsc_mat), &id);
+    const bool same_matrix = id == this->coo_mat_id_ && this->coo_nmat_ == this->nmat;
+    // FEM rows are always all active: the pattern changes only with the matrix, identically on every rank.
+    if (this->FEM_flag) return !same_matrix;
 
-    MatZeroEntries(mat.petsc_mat);
-    mat.BuildActiveRowMask();
+    int local_changed = (!same_matrix || this->coo_mask_ != this->active_row_mask) ? 1 : 0;
+    int global_changed = 0;
+    MPI_Allreduce(&local_changed, &global_changed, 1, MPI_INT, MPI_MAX, MPI_COMM_WORLD);
+    return global_changed != 0;
+}
 
-    for (int i = 0; i < cmesh.nodec; ++i) {
-        bool is_inactive = (!mat.FEM_flag && mat.active_row_mask[i] == 0);
-        if (is_inactive) continue;
+void CrsMat::RegisterCooPattern() {
+    const int nodec = this->grid_.cmesh.nodec;
+    const int nd = this->ndof;
 
-        int natural_row = i;
-        int row_start = mat.matrow[natural_row];
-        int row_end = mat.matrow[natural_row + 1];
-        int ncols = row_end - row_start;
+    PetscObjectGetId(reinterpret_cast<PetscObject>(this->petsc_mat), &this->coo_mat_id_);
+    this->coo_nmat_ = this->nmat;
+    this->coo_mask_ = this->active_row_mask;
+    this->coo_rows_.clear();
+    this->coo_diag_rows_.clear();
 
-        const PetscInt block_row = mat.NaturalNodeToPetscLocalBlock(natural_row);
-
-        size_t block_col_idx = 0;
-        for (int j = row_start; j < row_end; ++j) {
-            const int natural_col = mat.matcolid[j];
-            mat.petsc_block_cols_buf[block_col_idx++] = mat.NaturalNodeToPetscLocalBlock(natural_col);
+    PetscCount n = 0;
+    for (int i = 0; i < nodec; ++i) {
+        if (!this->FEM_flag && this->active_row_mask[i] == 0) continue;
+        this->coo_rows_.push_back(i);
+        n += static_cast<PetscCount>(this->matrow[i + 1] - this->matrow[i]) * nd * nd;
+    }
+    if (!this->FEM_flag) {
+        for (int k = 0; k < this->local_node; ++k) {
+            const int i = this->owned_natural_ids[k];
+            if (this->active_row_mask[i] == 0) this->coo_diag_rows_.push_back(i);
         }
+    }
+    n += static_cast<PetscCount>(this->coo_diag_rows_.size()) * nd;
 
-        size_t val_idx = 0;
-        for (int row_var = 0; row_var < mat.ndof; ++row_var) {
-            for (int j = row_start; j < row_end; ++j) {
-                for (int col_var = 0; col_var < mat.ndof; ++col_var) {
-                    mat.petsc_block_vals_buf[val_idx] = mat.amat[j + mat.block_id[row_var * mat.ndof + col_var]];
-                    ++val_idx;
+    // Entry order must match the value fill in MaterialPoint::AssemblePetscMat.
+    std::vector<PetscInt> coo_i(n), coo_j(n);
+    PetscCount k = 0;
+    for (int i : this->coo_rows_) {
+        for (int row_var = 0; row_var < nd; ++row_var) {
+            const PetscInt gi = this->natural_var_gids[i + row_var * nodec];
+            for (int j = this->matrow[i]; j < this->matrow[i + 1]; ++j) {
+                const int c = this->matcolid[j];
+                for (int col_var = 0; col_var < nd; ++col_var) {
+                    coo_i[k] = gi;
+                    coo_j[k] = this->natural_var_gids[c + col_var * nodec];
+                    ++k;
                 }
             }
         }
-
-        MatSetValuesBlockedLocal(mat.petsc_mat, 1, &block_row, ncols, mat.petsc_block_cols_buf.data(),
-                                 mat.petsc_block_vals_buf.data(), ADD_VALUES);
+    }
+    for (int i : this->coo_diag_rows_) {
+        for (int var = 0; var < nd; ++var) {
+            coo_i[k] = coo_j[k] = this->natural_var_gids[i + var * nodec];
+            ++k;
+        }
     }
 
-    MatAssemblyBegin(mat.petsc_mat, MAT_FINAL_ASSEMBLY);
-    MatAssemblyEnd(mat.petsc_mat, MAT_FINAL_ASSEMBLY);
+    PetscCallAbort(MPI_COMM_WORLD, MatSetPreallocationCOO(this->petsc_mat, n, coo_i.data(), coo_j.data()));
+    // MatZeroRowsColumns must keep the registered pattern; any entry outside it is a bug.
+    MatSetOption(this->petsc_mat, MAT_KEEP_NONZERO_PATTERN, PETSC_TRUE);
+    MatSetOption(this->petsc_mat, MAT_NEW_NONZERO_ALLOCATION_ERR, PETSC_TRUE);
+    this->coo_vals_.assign(static_cast<size_t>(n), 0.0);
+
+    return;
+}
+
+void MaterialPoint::AssemblePetscMat(CrsMat &mat) {
+    mat.BuildActiveRowMask();
+    if (mat.CooPatternChanged()) { mat.RegisterCooPattern(); }
+
+    const int nd = mat.ndof;
+    size_t k = 0;
+    for (int i : mat.coo_rows_) {
+        for (int row_var = 0; row_var < nd; ++row_var) {
+            for (int j = mat.matrow[i]; j < mat.matrow[i + 1]; ++j) {
+                for (int col_var = 0; col_var < nd; ++col_var) { mat.coo_vals_[k++] = mat.amat[j + mat.block_id[row_var * nd + col_var]]; }
+            }
+        }
+    }
+    for (size_t r = 0; r < mat.coo_diag_rows_.size() * nd; ++r) { mat.coo_vals_[k++] = 0.0; }
+
+    // Replaces every registered entry; ghost-row parts are summed on the owning rank.
+    PetscCallAbort(MPI_COMM_WORLD, MatSetValuesCOO(mat.petsc_mat, mat.coo_vals_.data(), INSERT_VALUES));
 
     return;
 }
@@ -173,7 +220,9 @@ int CrsMat::SolveWithPetsc(int NR_it, int istep) {
             KSPSetOperators(this->ksp, this->petsc_mat, this->petsc_mat);
             PCSetReusePreconditioner(pc, PETSC_TRUE);
         }
+        this->SetNewtonLinearTolerances(NR_it, this->FreeRowRHSNorm(fixed_gids));
         PetscCallAbort(MPI_COMM_WORLD, KSPSolve(this->ksp, this->petsc_b, this->petsc_x));
+        this->RestoreNewtonLinearTolerances();
     }
 
     PetscInt its;
@@ -193,6 +242,48 @@ int CrsMat::SolveWithPetsc(int NR_it, int istep) {
     this->prev_ksp_its_ = static_cast<int>(its);
 
     return static_cast<int>(its);
+}
+
+void CrsMat::SetNewtonLinearTolerances(int NR_it, double rhs_norm) {
+    this->newton_tol_saved_ = false;
+    if (NR_it == 0) {
+        this->rhs0_norm_ = rhs_norm;
+        return;
+    }
+
+    PetscInt max_it;
+    KSPGetTolerances(this->ksp, &this->saved_rtol_, &this->saved_atol_, &this->saved_dtol_, &max_it);
+    this->newton_tol_saved_ = true;
+
+    const double rtol = std::max(static_cast<double>(this->saved_rtol_), 1.0e-4);
+    const double atol = std::max(static_cast<double>(this->saved_atol_), std::min(1.0e-8 * this->rhs0_norm_, 1.0e-2 * rhs_norm));
+    KSPSetTolerances(this->ksp, rtol, atol, PETSC_UNLIMITED, PETSC_CURRENT);
+
+    return;
+}
+
+void CrsMat::RestoreNewtonLinearTolerances() {
+    if (!this->newton_tol_saved_) return;
+    KSPSetTolerances(this->ksp, this->saved_rtol_, this->saved_atol_, this->saved_dtol_, PETSC_CURRENT);
+    this->newton_tol_saved_ = false;
+
+    return;
+}
+
+double CrsMat::FreeRowRHSNorm(const std::vector<PetscInt> &fixed_gids) const {
+    PetscInt lo, hi;
+    VecGetOwnershipRange(this->petsc_b, &lo, &hi);
+    const PetscScalar *b;
+    VecGetArrayRead(this->petsc_b, &b);
+    double local_sum = 0.0;
+    for (PetscInt row = lo; row < hi; ++row) {
+        if (std::binary_search(fixed_gids.begin(), fixed_gids.end(), row)) continue;
+        local_sum += PetscRealPart(b[row - lo] * PetscConj(b[row - lo]));
+    }
+    VecRestoreArrayRead(this->petsc_b, &b);
+    double global_sum = 0.0;
+    MPI_Allreduce(&local_sum, &global_sum, 1, MPI_DOUBLE, MPI_SUM, MPI_COMM_WORLD);
+    return std::sqrt(global_sum);
 }
 
 bool CrsMat::NeedsPreconditionerRebuild(int NR_it, int istep) {
@@ -285,7 +376,11 @@ PetscErrorCode CrsMat::SolveReducedSystem(Mat a, Vec b, Vec x, int NR_it, int is
         PetscCall(KSPSetReusePreconditioner(this->ksp, PETSC_TRUE));
     }
     PetscCall(KSPSetInitialGuessNonzero(this->ksp, PETSC_FALSE));
+    PetscReal reduced_rhs_norm;
+    PetscCall(VecNorm(reduced_rhs, NORM_2, &reduced_rhs_norm));
+    this->SetNewtonLinearTolerances(NR_it, reduced_rhs_norm);
     PetscCall(KSPSolve(this->ksp, reduced_rhs, reduced_x));
+    this->RestoreNewtonLinearTolerances();
     PetscCall(VecRestoreSubVector(b, this->reduced_active_is_, &reduced_rhs));
 
     // Keep the full vector/scatter layout, including ghost control points.

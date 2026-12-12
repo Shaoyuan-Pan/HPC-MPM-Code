@@ -303,8 +303,6 @@ void CrsMat::BuildPetscMat() {
     VecZeroEntries(this->petsc_x);
 
     // Block-oriented buffers for the optional blocked assembly path.
-    this->petsc_block_cols_buf.resize(static_cast<size_t>(max_row_nnz));
-    this->petsc_block_vals_buf.resize(static_cast<size_t>(max_row_nnz) * this->ndof * this->ndof);
 
     return;
 }
@@ -317,11 +315,11 @@ void CrsMat::BuildKSPSolver() {
     KSPSetType(this->ksp, KSPFGMRES);
     KSPGMRESSetRestart(this->ksp, 200); // owners and options may override
 
+    KSPSetTolerances(this->ksp, 1.0e-10, 1.0e-15, 1.0e6, 1000);
+
     PC pc;
     KSPGetPC(this->ksp, &pc);
     this->ConfigurePreconditioner(pc);
-
-    KSPSetTolerances(this->ksp, 1.0e-10, 1.0e-15, 1.0e6, 1000);
 
     KSPSetFromOptions(this->ksp);
 

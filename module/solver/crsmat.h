@@ -186,6 +186,12 @@ class CrsMat {
     int prev_ksp_its_ = -1;   // KSP iterations of the previous solve
     bool force_rebuild_next_ = false;
     bool rebuild_on_iteration_growth = true; // optional forced PC rebuild
+
+    // Inexact Newton: NR_it == 0 solves with the configured KSP tolerances; NR_it > 0 solves with rtol 1e-4 and
+    // atol max(atol, min(1e-8 |r0|, 1e-2 |r|)), |r| over the solved rows, and restores the configured ones afterwards.
+    double rhs0_norm_ = 0.0;                                     // solved-row RHS norm at NR_it == 0
+    bool newton_tol_saved_ = false;                              // configured tolerances are held below
+    PetscReal saved_rtol_ = 0.0, saved_atol_ = 0.0, saved_dtol_ = 0.0;
     // Reusable buffers for RHS / initial-guess insertion (size = local_node*ndof)
     std::vector<PetscInt> petsc_indices_buf;
     std::vector<PetscScalar> petsc_values_buf;
@@ -194,10 +200,14 @@ class CrsMat {
 
     std::vector<char> active_row_mask;
 
-    // Reusable block-oriented buffers for AssemblePetscMat.
-    // Sizes are fixed in BuildPetscMat() to avoid heap allocation in the hot loop.
-    std::vector<PetscInt> petsc_block_cols_buf;
-    std::vector<PetscScalar> petsc_block_vals_buf;
+    // COO assembly state for AssemblePetscMat. The pattern is registered once per PETSc matrix
+    // for FEM (all rows always active); MPM re-registers it whenever the active-row set changes.
+    PetscObjectId coo_mat_id_ = 0;      // matrix the pattern was registered on (0 = none)
+    int coo_nmat_ = -1;                 // CSR entry count at registration
+    std::vector<char> coo_mask_;        // active_row_mask at registration (MPM)
+    std::vector<int> coo_rows_;         // natural rows registered with their full CSR stencil
+    std::vector<int> coo_diag_rows_;    // owned inactive rows (MPM): diagonal entries only
+    std::vector<PetscScalar> coo_vals_; // values in registration order
 
     /**
      * @brief Build the PETSc local-to-global mapping for distributed vectors/matrices.
@@ -277,9 +287,41 @@ class CrsMat {
     void InitPetscSolver();
 
     /**
-     * @brief Assemble the local CSR matrix into the PETSc distributed matrix using block-level mappings.
+     * @brief Assemble the local CSR matrix into the PETSc distributed matrix (COO interface).
      */
     void AssemblePetscMat();
+
+    /**
+     * @brief Loosen the KSP tolerances for a later Newton iteration (inexact Newton), FEM and MPM alike.
+     * @param NR_it Newton iteration; 0 keeps the configured tolerances and records |r0|.
+     * @param rhs_norm 2-norm of the right-hand side over the equations actually solved.
+     * @note max_it is left as configured. Call RestoreNewtonLinearTolerances() after KSPSolve.
+     */
+    void SetNewtonLinearTolerances(int NR_it, double rhs_norm);
+
+    /**
+     * @brief Put back the tolerances saved by SetNewtonLinearTolerances(), if it changed them.
+     */
+    void RestoreNewtonLinearTolerances();
+
+    /**
+     * @brief 2-norm of `petsc_b` over the owned rows not listed in `fixed_gids` (collective).
+     * @param fixed_gids Sorted global ids of the eliminated rows.
+     */
+    double FreeRowRHSNorm(const std::vector<PetscInt> &fixed_gids) const;
+
+    /**
+     * @brief Whether the COO pattern must be registered again before the next assembly.
+     * @return True for a new matrix or CSR size; for MPM also when the active-row set changed on any rank (collective).
+     */
+    bool CooPatternChanged();
+
+    /**
+     * @brief Register the COO pattern (MatSetPreallocationCOO) for the current CSR structure and active rows.
+     * @note Active rows contribute their full stencil, owned and ghost alike; PETSc sums ghost-row parts on the owner.
+     * Owned inactive MPM rows keep only diagonal entries, later set to one by MatZeroRowsColumns.
+     */
+    void RegisterCooPattern();
 
     /**
      * @brief Copy a native component-major array into a PETSc vector over the owned control points.

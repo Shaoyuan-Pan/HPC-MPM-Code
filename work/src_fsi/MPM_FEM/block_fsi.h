@@ -90,7 +90,7 @@ class MPMFEMBlockFSI {
     static constexpr double phi_cut = 0.35e0;
     double relax_omega = 0.1e0;
     static constexpr double tol_ref = 1.0e-3;
-    static constexpr double tol_abs = 1.0e-6;
+    static constexpr double tol_abs = 1.0e-5;
 
     // -----------------------------------------------------------------
     // Constructor: pass *this to sub-solvers
