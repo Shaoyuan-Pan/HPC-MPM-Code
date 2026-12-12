@@ -1,8 +1,9 @@
 #include "module/implicit/newton_solver.h"
 
-void SolveNewton(NonlinearProblem &problem, const TimeState &ts, int max_it) {
+void SolveNewton(NonlinearProblem &problem, const TimeState &ts, //
+                 int max_it, bool initialize) {
 
-    problem.BeginNewtonStep();
+    if (initialize) { problem.BeginNewtonStep(); }
 
     int ksp_its = 0;
     for (int NR_it = 0; NR_it <= max_it; NR_it++) {

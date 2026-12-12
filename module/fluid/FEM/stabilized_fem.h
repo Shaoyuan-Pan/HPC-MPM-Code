@@ -119,8 +119,8 @@ class StabilizedFEM : public MaterialPoint, public NonlinearProblem {
 
     // Newton steps driven by SolveNewton().
     /**
-     * @brief Initialize the n+1 iterate with the same-velocity predictor
-     *        (`nvel_k = nvel`, `npres_k = npres`) and reset the residual reference.
+     * @brief Predict the n+1 velocity with the previous acceleration,
+     *        copy the previous pressure, and reset the residual reference.
      */
     void BeginNewtonStep() override;
 

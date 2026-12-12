@@ -16,7 +16,6 @@
 using namespace stabilizedfem;
 
 void StabilizedFEM::ConfigurePreconditioner(CrsMat &mat, PC pc) {
-
     if (mat.ndof == 1) {
         this->MaterialPoint::ConfigurePreconditioner(mat, pc);
         return;
@@ -24,32 +23,39 @@ void StabilizedFEM::ConfigurePreconditioner(CrsMat &mat, PC pc) {
 
     const PetscInt velocity_fields[] = {0, 1, 2};
     const PetscInt pressure_field = 3;
-
     PCSetType(pc, PCFIELDSPLIT);
     PCFieldSplitSetBlockSize(pc, mat.ndof);
     PCFieldSplitSetFields(pc, "velocity", 3, velocity_fields, velocity_fields);
     PCFieldSplitSetFields(pc, "pressure", 1, &pressure_field, &pressure_field);
-    PCFieldSplitSetType(pc, PC_COMPOSITE_SCHUR);
-    PCFieldSplitSetSchurFactType(pc, PC_FIELDSPLIT_SCHUR_FACT_LOWER);
-    PCFieldSplitSetSchurPre(pc, PC_FIELDSPLIT_SCHUR_PRE_SELFP, nullptr);
+    PCFieldSplitSetType(pc, PC_COMPOSITE_MULTIPLICATIVE);
+    KSPSetTolerances(mat.ksp, PETSC_CURRENT, PETSC_CURRENT, PETSC_CURRENT, 100);
+    KSPGMRESSetCGSRefinementType(mat.ksp, KSP_GMRES_CGS_REFINE_ALWAYS);
 
-    // Defaults only: options given on the command line take precedence.
-    const auto set_default = [](const char *name, const char *value) {
-        PetscBool given;
-        PetscOptionsHasName(nullptr, nullptr, name, &given);
-        if (!given) { PetscOptionsSetValue(nullptr, name, value); }
-    };
-    set_default("-fieldsplit_velocity_ksp_type", "preonly");
-    set_default("-fieldsplit_velocity_pc_type", "asm");
-    set_default("-fieldsplit_velocity_sub_pc_type", "ilu");
-    set_default("-fieldsplit_pressure_ksp_type", "preonly");
-    set_default("-fieldsplit_pressure_pc_type", "hypre");
-    set_default("-fieldsplit_pressure_pc_hypre_type", "boomeramg");
-    set_default("-fieldsplit_pressure_pc_hypre_boomeramg_coarsen_type", "hmis");
-    set_default("-fieldsplit_pressure_pc_hypre_boomeramg_interp_type", "ext+i");
-    set_default("-fieldsplit_pressure_pc_hypre_boomeramg_max_iter", "2");
+    const char *options[][2] = {{"-fieldsplit_velocity_ksp_type", "preonly"},
+                                {"-fieldsplit_velocity_pc_type", "hypre"},
+                                {"-fieldsplit_velocity_pc_hypre_type", "boomeramg"},
+                                {"-fieldsplit_velocity_pc_hypre_boomeramg_max_iter", "2"},
+                                {"-fieldsplit_velocity_pc_hypre_boomeramg_tol", "0.0"},
+                                {"-fieldsplit_velocity_pc_hypre_boomeramg_coarsen_type", "HMIS"},
+                                {"-fieldsplit_velocity_pc_hypre_boomeramg_interp_type", "ext+i"},
+                                {"-fieldsplit_velocity_pc_hypre_boomeramg_agg_nl", "2"},
+                                {"-fieldsplit_velocity_pc_hypre_boomeramg_P_max", "2"},
+                                {"-fieldsplit_velocity_pc_hypre_boomeramg_strong_threshold", "0.8"},
+                                {"-fieldsplit_velocity_pc_hypre_boomeramg_max_levels", "8"},
+                                {"-fieldsplit_velocity_pc_hypre_boomeramg_nodal_coarsen", "6"},
+                                {"-fieldsplit_velocity_pc_hypre_boomeramg_numfunctions", "3"},
+                                {"-fieldsplit_pressure_ksp_type", "preonly"},
+                                {"-fieldsplit_pressure_pc_type", "hypre"},
+                                {"-fieldsplit_pressure_pc_hypre_type", "boomeramg"},
+                                {"-fieldsplit_pressure_pc_hypre_boomeramg_coarsen_type", "HMIS"},
+                                {"-fieldsplit_pressure_pc_hypre_boomeramg_interp_type", "ext+i"},
+                                {"-fieldsplit_pressure_pc_hypre_boomeramg_max_iter", "1"}};
 
-    return;
+    for (const auto &option : options) {
+        PetscBool supplied;
+        PetscOptionsHasName(nullptr, nullptr, option[0], &supplied);
+        if (!supplied) { PetscOptionsSetValue(nullptr, option[0], option[1]); }
+    }
 }
 
 void StabilizedFEM::BeginNewtonStep() {
@@ -59,7 +65,9 @@ void StabilizedFEM::BeginNewtonStep() {
     VectorAssign(cmesh.nodec, this->npres_k);
     this->r0r = 0.0e0;
 
-    this->nvel_k = this->nvel;
+    for (int n = 0; n < cmesh.nodec * 3; n++) {
+        this->nvel_k[n] = this->nvel[n] + this->params_.dt * this->naccel[n];
+    }
     this->npres_k = this->npres;
 
     return;

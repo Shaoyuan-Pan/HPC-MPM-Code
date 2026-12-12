@@ -53,8 +53,9 @@ is reserved and not advanced (see the fluid FEM guide).
 DetectFSIInterface()       // solid nphi = clamp(nvof / nvol, 0, 1); interface nodes: nphi > phi_cut
 UpdateFSIInterfaceBC()     // initial interface velocity = solid step-start nodal velocity
 force a PC rebuild of NS_ and SM_
+fluid_.BeginNewtonStep()   // initial velocity predictor and previous pressure
 for block_it = 0 .. max_block_iter
-    fluid_.SolveNS(ts)                      // n+1 iterate only; nvel/npres stay at level n
+    SolveNewton(fluid_, ts, fluid_.max_NR_it, false) // reuse the current fluid iterate
     CalFSIForce()                           // added mass and fluid stress force on the solid
     solid_.SolveSolid(ts)                   // Newton with the FSISolid overrides
     v_s = solid endpoint velocity from the displacement increment

@@ -27,7 +27,6 @@ class MPMMPMMonolithicFSI : public MaterialPoint, public NonlinearProblem {
     std::vector<double> nlambda;      // nodal multiplier force density
     std::vector<char> fixed_dof;      // constrained and inactive components
     std::vector<double> column_scale; // linear increment scaling factors
-    double rhs0_norm = 0.0;           // scaled RHS norm at NR0
 
     // Driver operations and physics callbacks.
     /**
@@ -159,20 +158,6 @@ class MPMMPMMonolithicFSI : public MaterialPoint, public NonlinearProblem {
 
     /** @brief Scale the coupled matrix and RHS; constrained corrections stay zero. */
     void ScaleSystem();
-
-    /** @return Global 2-norm of the scaled coupled RHS over owned, unconstrained components. */
-    double ScaledRHSNorm() const;
-
-    /**
-     * @brief Set the outer Krylov stopping rule for this Newton correction.
-     *
-     * NR0 solves to a tight relative tolerance and records its RHS norm. Later corrections stop at the absolute
-     * level NR0 reached, but never ask for more than two orders below their own RHS: a tighter target lies on the
-     * round-off plateau and tends to end in KSP divergence.
-     * @param NR_it Newton iteration; zero sets the step's reference RHS norm.
-     * @param has_contact Whether fluid and solid share an active interface node, which loosens NR0 tolerances.
-     */
-    void SetLinearTolerances(int NR_it, bool has_contact);
 
     /**
      * @brief Apply residual constraints and solve for physical monolithic increments.
