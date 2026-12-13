@@ -71,8 +71,8 @@ void StabilizedMPM::SolveNS(const TimeState &ts) {
 void StabilizedMPM::BeginNewtonStep() {
     const ControlMesh &cmesh = this->grid_.cmesh;
 
-    this->nvel_k_.assign(cmesh.nodec * 3, 0.0e0);
-    this->naccel_k_.assign(cmesh.nodec * 3, 0.0e0);
+    VectorAssign(cmesh.nodec * 3, this->nvel_k_);
+    VectorAssign(cmesh.nodec * 3, this->naccel_k_);
 
     this->MakeNSStabCoeff(this->nvel);
 
