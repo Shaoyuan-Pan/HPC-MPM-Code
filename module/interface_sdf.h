@@ -29,12 +29,15 @@ class InterfaceSDF {
     double Evaluate(const std::array<double, 3> &point, std::array<double, 3> &gradient) const;
 
     /**
-     * @brief Push a centre in one normal step to a clearance outside the phi=0.5 level set.
+     * @brief Push a centre along the normal to a clearance outside the phi=0.5 level set.
      * @param point Final fluid centre before geometric correction.
      * @param clearance Required distance outside phi=0.5 (half the fluid particle spacing) [m].
      * @param pushed_point Receives the corrected position clipped to the global mesh.
      * @return Whether a centre closer than the clearance, with a usable phase gradient, was moved.
-     * @note The distance is the linearized (phi - 0.5) / |grad phi|; curvature leaves a small residual.
+     * @note The distance is the linearized (phi - 0.5) / |grad phi|. Each step is capped at one
+     *       cell and the depth is re-evaluated, at most 20 steps, because deep inside the solid
+     *       the gradient vanishes and the linearized distance overshoots. A depth within one cell
+     *       takes a single uncapped step; curvature leaves a small residual.
      */
     bool PushOutPoint(const std::array<double, 3> &point, double clearance, std::array<double, 3> &pushed_point) const;
 
