@@ -41,23 +41,31 @@ double InterfaceSDF::Evaluate(const std::array<double, 3> &point, std::array<dou
 
 bool InterfaceSDF::PushOutPoint(const std::array<double, 3> &point, double clearance,
                                 std::array<double, 3> &pushed_point) const {
-    std::array<double, 3> gradient;
-    const double level = this->Evaluate(point, gradient) - 0.5;
-
-    const double gradient_norm = std::sqrt(DotVec3(gradient, gradient));
     const Mesh &mesh = this->grid_.mesh;
-    const double min_spacing = *std::min_element(mesh.dxy.begin(), mesh.dxy.end());
-    if (!std::isfinite(gradient_norm) || gradient_norm <= 1.0e-12 / min_spacing) return false;
+    const double max_step = *std::min_element(mesh.dxy.begin(), mesh.dxy.end()); // one-cell step cap
+    constexpr int kMaxSteps = 20;
 
-    // Depth inside the clearance surface: linearized distance past phi=0.5 plus the clearance.
-    const double depth = level / gradient_norm + clearance;
-    if (!(depth > 0.0)) return false;
+    pushed_point = point;
+    bool moved = false;
+    for (int it = 0; it < kMaxSteps; ++it) {
+        std::array<double, 3> gradient;
+        const double level = this->Evaluate(pushed_point, gradient) - 0.5;
 
-    const double scale = depth / gradient_norm;
-    for (int d = 0; d < 3; ++d) {
-        pushed_point[d] = std::clamp(point[d] - scale * gradient[d], mesh.xyminw[d], mesh.xymaxw[d]);
+        const double gradient_norm = std::sqrt(DotVec3(gradient, gradient));
+        if (!std::isfinite(gradient_norm) || gradient_norm <= 1.0e-12 / max_step) break;
+
+        // Depth inside the clearance surface: linearized distance past phi=0.5 plus the clearance.
+        const double depth = level / gradient_norm + clearance;
+        if (!(depth > 0.0)) break;
+
+        const double scale = std::min(depth, max_step) / gradient_norm;
+        for (int d = 0; d < 3; ++d) {
+            pushed_point[d] = std::clamp(pushed_point[d] - scale * gradient[d], mesh.xyminw[d], mesh.xymaxw[d]);
+        }
+        moved = true;
+        if (depth <= max_step) break; // linearization holds
     }
-    return true;
+    return moved;
 }
 
 } // namespace interface_geometry

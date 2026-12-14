@@ -251,15 +251,19 @@ particle spacing, `0.5 * (vol / prod(dxy over one-element directions))^(1/n_acti
 so a corrected fluid particle touches the solid edge instead of overlapping
 the outer solid particle layer. For a centre with a finite gradient
 `||g|| > 1e-12 / min(dxy)` and depth `d = (phi_s(x) - 0.5) / ||g|| + c > 0`,
-`InterfaceSDF::PushOutPoint()` applies one update along decreasing solid phase.
+`InterfaceSDF::PushOutPoint()` applies updates along decreasing solid phase.
 
 ```text
-x_corrected = clamp(x - d * g / ||g||, xyminw, xymaxw)
+x_corrected = clamp(x - min(d, h_min) * g / ||g||, xyminw, xymaxw)
 ```
 
-The clamp bounds each corrected coordinate by the global mesh. The update
-linearizes the phase field at the original centre. Curvature or clipping can
-leave a residual at the corrected location. Centres farther than `c` outside
+with `h_min = min(dxy)`. The clamp bounds each corrected coordinate by the
+global mesh. A depth `d <= h_min` takes this single step, which linearizes the
+phase field at the original centre. A deeper centre moves at most one cell per
+step and re-evaluates `d` and `g` at the new location, for at most 20 steps.
+Inside the solid the gradient becomes small, so one linearized step would
+overshoot and can carry a particle beyond the neighbouring rank. Curvature,
+clipping or the step limit can leave a residual at the corrected location. Centres farther than `c` outside
 phi_s = 0.5, or with an unusable gradient, keep their coordinates.
 
 A rank evaluates centres inside its own elements locally. For a centre in the
