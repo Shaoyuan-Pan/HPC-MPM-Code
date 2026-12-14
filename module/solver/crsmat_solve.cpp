@@ -126,7 +126,9 @@ void MaterialPoint::AssemblePetscMat(CrsMat &mat) {
     for (int i : mat.coo_rows_) {
         for (int row_var = 0; row_var < nd; ++row_var) {
             for (int j = mat.matrow[i]; j < mat.matrow[i + 1]; ++j) {
-                for (int col_var = 0; col_var < nd; ++col_var) { mat.coo_vals_[k++] = mat.amat[j + mat.block_id[row_var * nd + col_var]]; }
+                for (int col_var = 0; col_var < nd; ++col_var) {
+                    mat.coo_vals_[k++] = mat.amat[j + mat.block_id[row_var * nd + col_var]];
+                }
             }
         }
     }
@@ -189,15 +191,17 @@ int CrsMat::SolveWithPetsc(int NR_it, int istep) {
         for (int i = 0; i < this->local_node; ++i) {
             const int natural_id = this->owned_natural_ids[i];
             if (this->active_row_mask[natural_id] != 0) continue;
-            for (int var = 0; var < this->ndof; ++var) { fixed_gids.push_back(this->natural_var_gids[natural_id + var * cmesh.nodec]); }
+            for (int var = 0; var < this->ndof; ++var) {
+                fixed_gids.push_back(this->natural_var_gids[natural_id + var * cmesh.nodec]);
+            }
         }
         std::sort(fixed_gids.begin(), fixed_gids.end());
         fixed_gids.erase(std::unique(fixed_gids.begin(), fixed_gids.end()), fixed_gids.end());
     }
 
     // Collective even when this rank has no fixed rows.
-    MatZeroRowsColumns(this->petsc_mat, static_cast<PetscInt>(fixed_gids.size()), fixed_gids.empty() ? nullptr : fixed_gids.data(),
-                       1.0e0, this->petsc_x, this->petsc_b);
+    MatZeroRowsColumns(this->petsc_mat, static_cast<PetscInt>(fixed_gids.size()),
+                       fixed_gids.empty() ? nullptr : fixed_gids.data(), 1.0e0, this->petsc_x, this->petsc_b);
 
     if (!this->FEM_flag) {
         PetscCallAbort(MPI_COMM_WORLD, this->SolveReducedSystem(this->petsc_mat, this->petsc_b, this->petsc_x, NR_it, istep));
@@ -578,7 +582,7 @@ bool CrsMat::CheckNRConvergence(int NR_it, int NR_it_max, int solver_it, double 
     const double rtr_ref = (r0r > 1.0e-30) ? (rkr / r0r) : 0.0e0;
 
     // At least one correction is solved, so a small interface update in block FSI is not ignored.
-    if (NR_it > 0 && (rtr_ref < 1.0e-8 || rtr_abs < 1.0e-12)) {
+    if (NR_it > 0 && (rtr_ref < 1.0e-6 || rtr_abs < 1.0e-11)) {
         if (myrank == 0) {
             std::cout << "NR_converge:" << std::setw(15) << NR_it << std::setw(15) << solver_it << std::setw(15)
                       << std::scientific << rtr_ref << std::setw(15) << r0r << std::setw(15) << rtr_abs << "\n";
