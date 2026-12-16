@@ -54,13 +54,6 @@ void StabilizedMPM::UpdateNRIncrement() {
     return;
 }
 
-void StabilizedMPM::CommitNodalPressure() {
-
-    this->npres = this->npres_k;
-
-    return;
-}
-
 void StabilizedMPM::SolveNS(const TimeState &ts) {
 
     SolveNewton(*this, ts, this->max_NR_it);
@@ -76,9 +69,50 @@ void StabilizedMPM::BeginNewtonStep() {
 
     this->MakeNSStabCoeff(this->nvel);
 
+    this->MakeDensityExcess(nullptr);
+
     VectorAssign(cmesh.nodec * 3, this->ndispl);
     VectorAssign(cmesh.nodec, this->npres_k);
     this->r0r_ = 0.0e0;
+
+    return;
+}
+
+void StabilizedMPM::MakeDensityExcess(const MaterialPoint *solid) {
+    const Mesh &mesh = this->grid_.mesh;
+    const ControlMesh &cmesh = this->grid_.cmesh;
+
+    this->nexcess_.assign(cmesh.nodec, 0.0e0);
+    if (!this->density_correction) { return; }
+
+    // Air meshes: under a quarter solid, fluid fills under a quarter of the space the solid leaves
+    const double vmesh = mesh.dxy[0] * mesh.dxy[1] * mesh.dxy[2];
+    std::vector<double> near_air(cmesh.nodec, 0.0e0);
+    for (int m = 0; m < mesh.nelem; m++) {
+        double fluid = 0.0e0;
+        for (int pid = this->idepf[m]; pid != -1; pid = this->idp2p[pid]) { fluid += this->vol[pid]; }
+        const double fluid_frac = fluid / vmesh;
+
+        double solid_vol = 0.0e0;
+        if (solid != nullptr) {
+            for (int pid = solid->idepf[m]; pid != -1; pid = solid->idp2p[pid]) { solid_vol += solid->vol[pid]; }
+        }
+        const double solid_frac = solid_vol / vmesh;
+
+        if (solid_frac < 0.25e0 && fluid_frac < 0.25e0 * (1.0e0 - solid_frac)) {
+            for (const int n : cmesh.ncc[m]) { near_air[n] = 1.0e0; }
+        }
+    }
+
+    NodeVarComm(this->grid_.part, near_air, 0);
+
+    // E = max(C - 1, 0) at points of air meshes, C - 1 elsewhere
+    for (int n = 0; n < cmesh.nodec; n++) {
+        const double vof = this->nvof[n] + (solid != nullptr ? solid->nvof[n] : 0.0e0);
+        const double conc = vof / cmesh.nvol[n];
+        const double excess = conc - 1.0e0;
+        this->nexcess_[n] = near_air[n] > 0.0e0 ? std::max(excess, 0.0e0) : excess;
+    }
 
     return;
 }
@@ -215,15 +249,6 @@ void StabilizedMPM::AssembleSystem(CrsMat &mat, const std::vector<double> &nvel_
         npres_af[n] = af0 * this->npres[n] + af * this->npres_k[n];
     }
 
-    // Step-start volume fraction C, solid included
-    std::vector<double> nconc(cmesh.nodec, 0.0e0);
-    if (this->density_correction) {
-        for (int n = 0; n < cmesh.nodec; n++) {
-            const double vof = this->nvof[n] + (this->nvof_solid.empty() ? 0.0e0 : this->nvof_solid[n]);
-            nconc[n] = vof / cmesh.nvol[n];
-        }
-    }
-
     int nenode;
     std::vector<int> ncm;
     std::vector<double> sf;
@@ -239,7 +264,7 @@ void StabilizedMPM::AssembleSystem(CrsMat &mat, const std::vector<double> &nvel_
             double massp = this->mass[pid];
 
             double pres_k = 0.0e0;
-            double conc_k = 0.0e0;
+            double excess_k = 0.0e0;
             std::array<double, 3> accel_k{};
             std::array<double, 3> grad_pres_k{};
             std::array<std::array<double, 3>, 3> grad_vel_k{};
@@ -251,8 +276,8 @@ void StabilizedMPM::AssembleSystem(CrsMat &mat, const std::vector<double> &nvel_
                 double dsfi3 = dsf[ni][2];
                 // --- Pressure ----
                 pres_k += sfi * npres_af[nid];
-                // --- Volume fraction ---
-                conc_k += sfi * nconc[nid];
+                // --- Density-correction excess ---
+                excess_k += sfi * this->nexcess_[nid];
                 // --- Acceleration ---
                 accel_k[0] += sfi * naccel_am[nid + cmesh.nuc];
                 accel_k[1] += sfi * naccel_am[nid + cmesh.nvc];
@@ -272,8 +297,8 @@ void StabilizedMPM::AssembleSystem(CrsMat &mat, const std::vector<double> &nvel_
                 grad_vel_k[2][1] += dsfi2 * nvel_af[nid + cmesh.nwc];
                 grad_vel_k[2][2] += dsfi3 * nvel_af[nid + cmesh.nwc];
             }
-            // --- Continuity residual: div u - max(C - 1, 0) / dt ---
-            const double continuity = TraceMat3(grad_vel_k) - std::max(conc_k - 1.0e0, 0.0e0) * params.dti;
+            // --- Continuity residual: div u - E / dt ---
+            const double continuity = TraceMat3(grad_vel_k) - excess_k * params.dti;
             // --- Deviatoric stress ---
             std::array<std::array<double, 3>, 3> stress_k{};
             for (int i = 0; i < 3; i++) {
