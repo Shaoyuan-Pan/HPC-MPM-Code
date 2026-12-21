@@ -321,7 +321,7 @@ The owner supplies the actual PETSc PC type; no separate field-split switch is s
 |--------------|------------|
 | Base `MaterialPoint` callback | HYPRE/BoomerAMG |
 | `StabilizedMPM::NS_` | Velocity/pressure lower Schur, PETSc SELFP; velocity PREONLY + ASM overlap 1 / ILU(1) (RCM, nonzero shift `1e-3`), pressure PREONLY + BoomerAMG |
-| `StabilizedFEM::NS_` | Velocity/pressure lower Schur, PETSc SELFP; velocity PREONLY + ASM/ILU(0), pressure PREONLY + BoomerAMG |
+| `StabilizedFEM::NS_` | Upper Schur with A11, PREONLY + two BoomerAMG V-cycles on each block |
 | `ImplicitSolidMPM::SM_` | ASM overlap 1; local PREONLY + ILU(1), nonzero shift `1e-3` |
 
 ### Stabilized Fluid
@@ -330,7 +330,8 @@ Original components are velocity `{0,1,2}` and pressure `{3}`.
 Pure MPM fluid uses `SetFieldSplitComponents()` for compact index sets and
 FieldSplit block size 1. FEM keeps its full block size 4 and field strides.
 
-Both use lower Schur factorization and PETSc SELFP. Current code leaves the
+FEM uses upper Schur factorization with A11 for pressure preconditioning.
+MPM uses lower Schur factorization and PETSc SELFP, leaving the
 inverse approximation at PETSc's default scalar diagonal:
 `S_p = A_11 - A_10 diag(A_00)^(-1) A_01`, without an additional pressure shift.
 The full outer operator remains the assembled physical matrix.

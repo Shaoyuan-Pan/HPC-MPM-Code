@@ -113,14 +113,11 @@ else                 →  GPBiCGAR (custom iterative solver)
 `NS_.x_lhs` is the Newton correction; `UpdateNRIncrement` adds it to `nvel_k`
 (u, v, w) and `npres_k` (p).
 
-`ConfigurePreconditioner()` selects `PCFIELDSPLIT` directly for `NS_`, applying a lower
-Schur field split to the four-component stabilized fluid system: components 0--2 form the
-velocity block and component 3 forms the pressure block. The velocity block uses
-ASM (overlap 1) with local ILU(0); the pressure block uses HYPRE/BoomerAMG (two
-V-cycles) on PETSc's unshifted SELFP pressure Pmat, with the default scalar
-diagonal inverse approximation and no additional pressure shift. These child
-options are defaults only: `-fieldsplit_velocity_*` / `-fieldsplit_pressure_*`
-given on the command line take precedence.
+`ConfigurePreconditioner()` selects an upper Schur split for `NS_`. Components 0--2
+form the velocity block and component 3 forms the pressure block. The pressure
+preconditioner uses A11. Both blocks use PREONLY with two HYPRE/BoomerAMG
+V-cycles by default. Command-line options under `-fieldsplit_velocity_*`
+and `-fieldsplit_pressure_*` take precedence.
 The scalar `PF_` system delegates PC selection to the base BoomerAMG callback;
 the four-component NS system uses the velocity/pressure split. `PF_` remains
 reserved rather than advanced by the current module workflow.

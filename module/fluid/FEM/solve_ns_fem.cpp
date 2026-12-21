@@ -27,7 +27,9 @@ void StabilizedFEM::ConfigurePreconditioner(CrsMat &mat, PC pc) {
     PCFieldSplitSetBlockSize(pc, mat.ndof);
     PCFieldSplitSetFields(pc, "velocity", 3, velocity_fields, velocity_fields);
     PCFieldSplitSetFields(pc, "pressure", 1, &pressure_field, &pressure_field);
-    PCFieldSplitSetType(pc, PC_COMPOSITE_MULTIPLICATIVE);
+    PCFieldSplitSetType(pc, PC_COMPOSITE_SCHUR);
+    PCFieldSplitSetSchurFactType(pc, PC_FIELDSPLIT_SCHUR_FACT_UPPER);
+    PCFieldSplitSetSchurPre(pc, PC_FIELDSPLIT_SCHUR_PRE_A11, nullptr);
     KSPGMRESSetCGSRefinementType(mat.ksp, KSP_GMRES_CGS_REFINE_ALWAYS);
 
     const char *options[][2] = {{"-fieldsplit_velocity_ksp_type", "preonly"},
@@ -48,7 +50,7 @@ void StabilizedFEM::ConfigurePreconditioner(CrsMat &mat, PC pc) {
                                 {"-fieldsplit_pressure_pc_hypre_type", "boomeramg"},
                                 {"-fieldsplit_pressure_pc_hypre_boomeramg_coarsen_type", "HMIS"},
                                 {"-fieldsplit_pressure_pc_hypre_boomeramg_interp_type", "ext+i"},
-                                {"-fieldsplit_pressure_pc_hypre_boomeramg_max_iter", "1"}};
+                                {"-fieldsplit_pressure_pc_hypre_boomeramg_max_iter", "2"}};
 
     for (const auto &option : options) {
         PetscBool supplied;
