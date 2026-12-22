@@ -139,22 +139,6 @@ the solid's `ImplicitDsfCorr` during NR assembly.
 
 The RHS has a Galerkin part (`RHS_G`) and a stabilized part (`RHS_S`).  After the element loop, `NodeVarComm` synchronizes the RHS and `implicit_.AddInertialForce` adds the inertial contribution.
 
-**Density correction** (`density_correction`, default `true`).  The continuity residual is
-`div u - E/dt` (beta = 1).  `MakeDensityExcess` sets `E` at the control points once per step, before
-the Newton loop, from the step-start volume fraction `C = (nvof + solid nvof)/nvol`; the assembly
-interpolates it to the particle.  A mesh is air when its solid fraction (solid particle volume over
-mesh volume) is below 0.25 and its fluid fraction (fluid particle volume over mesh volume) is under a
-quarter of the space the solid leaves.  The solid bound is needed: a mesh inside the plate holds no
-fluid and its solid particles sum to slightly less than the mesh volume (0.94 at 2.62 s in the
-sloshing case), so it would otherwise count as air.  Points of air meshes use the one-sided
-`E = max(C - 1, 0)`, so the free surface, whose points have `C < 1` by the B-spline smoothing, is not
-drawn inward; every other point uses the signed `E = C - 1`, so under-filled interior regions contract
-as well.  Enclosed cavities are air meshes and are not corrected.  The same residual replaces `div u`
-in the LSIC grad-div term, which would otherwise cancel the source.  Only the RHS changes; the matrix
-does not.  MPM-MPM FSI passes the solid in its `BeginNewtonStep`, so fluid overlapping the solid is
-pushed out of it; fluid-only runs pass `nullptr` and the solid counts as zero.  When
-`density_correction` is true, PST is not applied in `Node2Particle`.
-
 ### Linear Solve (`SolveSystem`)
 
 The MPM fluid default is PETSc/FGMRES with a lower velocity/pressure Schur split.
@@ -179,8 +163,8 @@ refresh, and full-vector recovery. Never classify compact fields using
 2. Reset particle velocity/acceleration and TPIC/APIC state.
 3. Interpolate pressure, displacement, acceleration, and velocity back to particles (scheme-aware).
 4. Recompute APIC `inv_Dmat` if needed.
-5. Compute a particle-shifting correction only when `density_correction` is false (`PairwiseRepulsivePST`; `DeltaCorrectionPST` is available but commented out in `Node2Particle`); otherwise the correction stays zero.
-6. Commit particle kinematics (`implicit_.CommitParticleKinematics`), which updates FLIP velocity and adds displacement plus the supplied shifting correction to positions. The correction array is either empty (no shifting, the case when `density_correction` is true) or holds one entry per particle; the current commit routine does not reject shifting-induced domain crossings.
+5. Compute the particle-shifting correction (`PairwiseRepulsivePST`).
+6. Commit particle kinematics (`implicit_.CommitParticleKinematics`), which updates FLIP velocity and adds displacement plus the supplied shifting correction to positions. The correction array holds one entry per particle; the current commit routine does not reject shifting-induced domain crossings.
 
 The shared commit does not apply a closed-face coordinate clamp. Applying nodal velocity/displacement BCs does not by itself
 guarantee that a finite PIC displacement stays inside the domain. Particle
@@ -191,13 +175,20 @@ distinguished from closed-face crossings when reviewing results.
 
 Two particle-shifting strategies are implemented in `module/particle_shifting.cpp`:
 
-- **`PairwiseRepulsivePST()`** — used in `Node2Particle` when `density_correction` is false.  Computes a pairwise repulsive
-  correction between neighboring particles within the support radius `0.5 dxy` (Ando et al. 2012) and
-  returns a correction displacement.  It uses a uniform spatial-hash grid with cell size `dxy` and a 3×3×3
-  cell neighbor search to avoid the $O(N^2)$ all-pairs cost; the same support decides which boundary
-  particles are sent as MPI ghosts.  Near domain faces only wall-ward normal components are removed; the
-  total shift is limited to `|displ|/10`.
-- **`DeltaCorrectionPST()`** — alternative.  Builds a volume-deficit field on control points and returns a correction displacement that pushes particles away from over-dense regions.  Currently commented out in `Node2Particle`.
+- **`PairwiseRepulsivePST()`** — used in `Node2Particle`.  Computes a pairwise repulsive correction between
+  neighboring particles (Ando et al. 2012) within the support radius of 1.5 initial particle spacings,
+  `1.5 dxy / npxye`, and returns a correction displacement.  It uses a uniform spatial-hash grid with cell
+  size `dxy` and a 3×3×3 cell neighbor search to avoid the $O(N^2)$ all-pairs cost, so `npxye` must be at
+  least 2; the same support decides which boundary particles are sent as MPI ghosts.
+  `RemoveAirNormalPST()` then removes the shift along the free-surface normal, because surface particles have
+  neighbors on one side only and the repulsion would push them outward.  A mesh is air when its fluid
+  particles fill under a quarter of it.  The indicator `a` is 1 at the control points of air meshes, and
+  every particle with interpolated `a > 0` (within about two meshes of air) loses the component along
+  `grad a / |grad a|`, inward and outward.  Meshes inside a solid hold no fluid and also count as air, so in
+  FSI the shift normal to the fluid-solid interface is removed as well.  Last, wall-ward normal components
+  are removed near domain faces and the remaining shift is limited to `|displ|/10`.
+- **`DeltaCorrectionPST()`** — used by the solid solvers.  Builds a volume-excess field on control points and
+  returns a correction displacement that pushes particles away from over-dense regions.
 
 ## Inflow Particles
 

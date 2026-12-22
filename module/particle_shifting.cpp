@@ -2,6 +2,7 @@
 #include "module/cal_mat.h"
 #include "module/dataset.h"
 #include "module/material_point.h"
+#include "module/mpi_data.h"
 #include "module/shape_function.h"
 
 #include <algorithm>
@@ -63,21 +64,67 @@ std::vector<std::array<double, 3>> MaterialPoint::DeltaCorrectionPST(const std::
         disp_corr[n][0] = -b_0 * geup[n][0];
         disp_corr[n][1] = -b_0 * geup[n][1];
         disp_corr[n][2] = -b_0 * geup[n][2];
-        this->ConstrainPSTBoundaryDisplacement(this->coord[n], disp_corr[n]);
     }
+    this->ConstrainPSTBoundaryDisplacement(disp_corr);
 
     return disp_corr;
 }
 
-void MaterialPoint::ConstrainPSTBoundaryDisplacement(const std::array<double, 3> &particle_coord,
-                                                     std::array<double, 3> &disp_corr) const {
+void MaterialPoint::ConstrainPSTBoundaryDisplacement(std::vector<std::array<double, 3>> &disp_corr) const {
     const Mesh &mesh = this->grid_.mesh;
 
-    for (int i = 0; i < 3; i++) {
-        const bool near_lower_wall = particle_coord[i] - mesh.xyminw[i] < mesh.dxy[i];
-        const bool near_upper_wall = mesh.xymaxw[i] - particle_coord[i] < mesh.dxy[i];
-        // Block only motion into the wall; shifting away from it stays allowed.
-        if ((near_lower_wall && disp_corr[i] < 0.0e0) || (near_upper_wall && disp_corr[i] > 0.0e0)) { disp_corr[i] = 0.0e0; }
+    for (int n = 0; n < this->num; n++) {
+        for (int i = 0; i < 3; i++) {
+            const bool near_lower_wall = this->coord[n][i] - mesh.xyminw[i] < mesh.dxy[i];
+            const bool near_upper_wall = mesh.xymaxw[i] - this->coord[n][i] < mesh.dxy[i];
+            // Block only motion into the wall; shifting away from it stays allowed.
+            if ((near_lower_wall && disp_corr[n][i] < 0.0e0) || (near_upper_wall && disp_corr[n][i] > 0.0e0)) {
+                disp_corr[n][i] = 0.0e0;
+            }
+        }
+    }
+
+    return;
+}
+
+void MaterialPoint::RemoveAirNormalPST(std::vector<std::array<double, 3>> &disp_corr) const {
+    const Mesh &mesh = this->grid_.mesh;
+    const ControlMesh &cmesh = this->grid_.cmesh;
+
+    // Control points of air meshes
+    const double vmesh = mesh.dxy[0] * mesh.dxy[1] * mesh.dxy[2];
+    std::vector<double> near_air(cmesh.nodec, 0.0e0);
+    for (int m = 0; m < mesh.nelem; m++) {
+        double vol_sum = 0.0e0;
+        for (int pid = this->idepf[m]; pid != -1; pid = this->idp2p[pid]) { vol_sum += this->vol[pid]; }
+        if (vol_sum / vmesh < 0.25e0) {
+            for (const int n : cmesh.ncc[m]) { near_air[n] = 1.0e0; }
+        }
+    }
+    NodeVarComm(this->grid_.part, near_air, 0);
+    for (double &a : near_air) { a = std::min(a, 1.0e0); }
+
+    int nenode;
+    std::vector<int> ncm;
+    std::vector<double> sf;
+    std::vector<std::array<double, 3>> dsf;
+    for (int m = 0; m < mesh.nelem; m++) {
+        for (int pid = this->idepf[m]; pid != -1; pid = this->idp2p[pid]) {
+            MakeSF(this->grid_, m, this->coord[pid], ncm, nenode, sf, dsf);
+            double air = 0.0e0;
+            std::array<double, 3> normal{};
+            for (int ni = 0; ni < nenode; ni++) {
+                const double a = near_air[ncm[ni]];
+                air += sf[ni] * a;
+                for (int i = 0; i < 3; i++) { normal[i] += dsf[ni][i] * a; }
+            }
+            const double norm = NormVec3(normal);
+            if (air <= 0.0e0 || norm <= 0.0e0) { continue; }
+
+            double disp_n = 0.0e0;
+            for (int i = 0; i < 3; i++) { disp_n += disp_corr[pid][i] * normal[i] / norm; }
+            for (int i = 0; i < 3; i++) { disp_corr[pid][i] -= disp_n * normal[i] / norm; }
+        }
     }
 
     return;
@@ -90,6 +137,8 @@ std::vector<std::array<double, 3>> MaterialPoint::PairwiseRepulsivePST(const std
 
     std::vector<std::array<double, 3>> disp_corr;
     VectorAssign(this->num, disp_corr);
+
+    const double support = 1.5e0 * mesh.dxy[0] / params.npxye[0]; // 1.5 particle spacings
 
     // -------------------------------------------------------------------------
     // 1. Ghost particle communication
@@ -107,8 +156,6 @@ std::vector<std::array<double, 3>> MaterialPoint::PairwiseRepulsivePST(const std
 
     std::vector<std::vector<int>> send_ids(part.isb);
     for (int ip = 0; ip < this->num; ip++) {
-        const double support = 0.5e0 * mesh.dxy[0];
-
         for (int i = 0; i < part.isb; ++i) {
             bool intersects_peer = true;
             for (int d = 0; d < 3; ++d) {
@@ -218,10 +265,10 @@ std::vector<std::array<double, 3>> MaterialPoint::PairwiseRepulsivePST(const std
     // 3. Pairwise displacement
     // -------------------------------------------------------------------------
     const double gamma_s = 50.0e0;
+    const double support_sq = support * support;
+    const double scale = -params.dt * gamma_s * 0.5e0 * mesh.dxy[0];
 
     for (int ip = 0; ip < this->num; ip++) {
-        const double support = 0.5e0 * mesh.dxy[0];
-        const double support_sq = support * support;
         const std::array<double, 3> &pi = this->coord[ip];
 
         int base_cell = Particle2Cell(pi);
@@ -266,23 +313,31 @@ std::vector<std::array<double, 3>> MaterialPoint::PairwiseRepulsivePST(const std
             }
         }
 
-        const double scale = -params.dt * gamma_s * support;
         disp_corr[ip][0] = scale * sum[0];
         disp_corr[ip][1] = scale * sum[1];
         disp_corr[ip][2] = scale * sum[2];
     }
 
     // -------------------------------------------------------------------------
-    // 4. Wall constraint (no motion into the wall) and advection-based limiter
+    // 4. No shift along the normal of the free surface
+    // -------------------------------------------------------------------------
+    this->RemoveAirNormalPST(disp_corr);
+
+    // -------------------------------------------------------------------------
+    // 5. No shift into the domain walls
+    // -------------------------------------------------------------------------
+    this->ConstrainPSTBoundaryDisplacement(disp_corr);
+
+    // -------------------------------------------------------------------------
+    // 6. Advection-based limiter
     // -------------------------------------------------------------------------
     for (int n = 0; n < this->num; n++) {
-        this->ConstrainPSTBoundaryDisplacement(this->coord[n], disp_corr[n]);
         const double shift_norm = NormVec3(disp_corr[n]);
         if (shift_norm > 0.0e0) {
             const double motion_norm = NormVec3(displ[n]);
             const double max_shift = motion_norm / 10.0e0;
-            const double scale = std::min(max_shift, shift_norm) / shift_norm;
-            for (int i = 0; i < 3; i++) { disp_corr[n][i] *= scale; }
+            const double limiter = std::min(max_shift, shift_norm) / shift_norm;
+            for (int i = 0; i < 3; i++) { disp_corr[n][i] *= limiter; }
         }
     }
 

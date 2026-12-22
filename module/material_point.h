@@ -366,11 +366,10 @@ class MaterialPoint {
 
     /**
      * @brief Remove Cartesian boundary-normal shifts toward the wall within one cell of the domain faces.
-     * @param particle_coord Current material-point position used to identify Cartesian boundary cells.
-     * @param disp_corr Particle-shifting displacement; wall-ward normal components are removed in place,
-     *        components pointing away from the wall are kept.
+     * @param disp_corr Particle-shifting displacement of each particle; wall-ward normal components are
+     *        removed in place, components pointing away from the wall are kept.
      */
-    void ConstrainPSTBoundaryDisplacement(const std::array<double, 3> &particle_coord, std::array<double, 3> &disp_corr) const;
+    void ConstrainPSTBoundaryDisplacement(std::vector<std::array<double, 3>> &disp_corr) const;
 
     /**
      * @brief Compute a particle-shifting correction to regularize particle distribution.
@@ -387,13 +386,26 @@ class MaterialPoint {
     std::vector<std::array<double, 3>> DeltaCorrectionPST(const std::vector<double> &other_vof = {}) const;
 
     /**
+     * @brief Remove the shift along the free-surface normal for particles near air.
+     *
+     * A mesh is air when the volume of this phase's particles is under a quarter of the mesh volume.
+     * The indicator a is 1 at the control points of air meshes and 0 elsewhere. Where a interpolated to
+     * the particle is positive, the shift along n = grad a / |grad a| is removed in both directions.
+     * Meshes filled by another phase also count as air, so the shift normal to an FSI interface is removed too.
+     *
+     * @param disp_corr Particle-shifting displacement of each particle, projected in place.
+     */
+    void RemoveAirNormalPST(std::vector<std::array<double, 3>> &disp_corr) const;
+
+    /**
      * @brief Compute a pairwise repulsive particle-shifting correction.
      *
      * Sum of the isotropic position correction in Ando et al.,
      * "Preserving Fluid Sheets with Adaptively Sampled Anisotropic Particles,"
      * IEEE Transactions on Visualization and Computer Graphics, 2012, Sec. 5.2, Eq. (18).
-     * Wall-ward normal components are removed near domain faces, then the shift is limited
-     * to |displ| / 10.
+     * The support radius is 1.5 initial particle spacings, 1.5 dxy / npxye, which needs npxye >= 2.
+     * RemoveAirNormalPST() drops the part normal to the free surface, wall-ward normal components
+     * are removed near domain faces, then the shift is limited to |displ| / 10.
      *
      * @param displ Physical displacement of each particle over the step, before shifting.
      *              Each shift is capped at one tenth of this displacement's magnitude.

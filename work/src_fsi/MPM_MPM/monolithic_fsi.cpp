@@ -42,8 +42,6 @@ void MPMMPMMonolithicFSI::SolveFSISystem(const TimeState &ts) {
 void MPMMPMMonolithicFSI::BeginNewtonStep() {
     const ControlMesh &cmesh = this->grid_.cmesh;
 
-    this->fluid_.MakeDensityExcess(&this->solid_); // step-start fluid and solid volume
-
     this->LumpedLagrangeMultiplier();
 
     this->BuildActiveDOFs();
