@@ -98,9 +98,9 @@ class ImplicitSolidMPM : public SolidMaterialPointBase, public NonlinearProblem 
     void EndNewtonStep() override;
 
     /**
-     * @brief Configure nested FGMRES with overlapping ASM and local ILU(1) for solid momentum.
-     * @param mat Solid linear system being configured.
-     * @param pc PETSc preconditioner associated with the solid solver.
+     * @brief Precondition the solid solve with inner FGMRES on ASM/ILU(1); -solid_field_ksp_ options override it.
+     * @param mat Solid momentum system.
+     * @param pc  Preconditioner of the outer solid FGMRES.
      */
     void ConfigurePreconditioner(CrsMat &mat, PC pc) override;
 
