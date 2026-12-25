@@ -151,7 +151,7 @@ Rank 0 prints `Block_converge: block_it  rkr/r0r  r0r  rms`. Failure at
 Both systems use the shared `CrsMat` path; see the
 [shared solver guide](../../../module/solver/README.md).
 
-- Fluid `NS_`: velocity/pressure Schur FieldSplit; velocity ASM/ILU(0), pressure BoomerAMG.
+- Fluid `NS_`: multiplicative FieldSplit; BoomerAMG with two V-cycles on velocity and one on pressure.
 - Solid `SM_` inherits nested FGMRES with ASM and local ILU(1) from `ImplicitSolidMPM`.
 
 `SolveFSISystem()` forces a PC rebuild of both at the start of each time step.
