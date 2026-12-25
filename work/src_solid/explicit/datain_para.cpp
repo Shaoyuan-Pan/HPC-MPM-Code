@@ -66,6 +66,8 @@ void ExplicitSolidMPM::DataInput(Grid &grid, RunParams &params) {
         infile.ignore(1000, '\n');
         infile >> this->materials_.iprop[n] >> this->materials_.nprop[n];
         infile.ignore(1000, '\n');
+
+        infile.ignore(1000, '\n');
         for (int i = 0; i < this->materials_.nprop[n]; i++) { infile >> this->materials_.mat_prop[n][i]; }
         infile.ignore(1000, '\n');
     }
