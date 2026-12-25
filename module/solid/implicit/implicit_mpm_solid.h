@@ -98,7 +98,7 @@ class ImplicitSolidMPM : public SolidMaterialPointBase, public NonlinearProblem 
     void EndNewtonStep() override;
 
     /**
-     * @brief Configure solid hypre BoomerAMG with nodal coarsening for elasticity.
+     * @brief Configure nested FGMRES with overlapping ASM and local ILU(1) for solid momentum.
      * @param mat Solid linear system being configured.
      * @param pc PETSc preconditioner associated with the solid solver.
      */
