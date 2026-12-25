@@ -66,9 +66,7 @@ void StabilizedFEM::BeginNewtonStep() {
     VectorAssign(cmesh.nodec, this->npres_k);
     this->r0r = 0.0e0;
 
-    for (int n = 0; n < cmesh.nodec * 3; n++) {
-        this->nvel_k[n] = this->nvel[n] + this->params_.dt * this->naccel[n];
-    }
+    for (int n = 0; n < cmesh.nodec * 3; n++) { this->nvel_k[n] = this->nvel[n] + this->params_.dt * this->naccel[n]; }
     this->npres_k = this->npres;
 
     return;
@@ -77,11 +75,11 @@ void StabilizedFEM::BeginNewtonStep() {
 std::vector<double> StabilizedFEM::ComputeAdvectionVel() {
     const ControlMesh &cmesh = this->grid_.cmesh;
 
+    const double af = this->integrator_.alpha_f;
     std::vector<double> adv_vel(cmesh.nodec * 3);
     for (int n = 0; n < cmesh.nodec * 3; n++) {
         // --- v^{n+α_f} from level n and the n+1 iterate ---
-        adv_vel[n] = (1.0e0 - this->integrator_.alpha_f) * this->nvel[n] //
-                     + this->integrator_.alpha_f * this->nvel_k[n];
+        adv_vel[n] = (1.0e0 - af) * this->nvel[n] + af * this->nvel_k[n];
     }
 
     return adv_vel;
