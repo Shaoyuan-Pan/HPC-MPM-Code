@@ -322,7 +322,7 @@ The owner supplies the actual PETSc PC type; no separate field-split switch is s
 | Base `MaterialPoint` callback | HYPRE/BoomerAMG |
 | `StabilizedMPM::NS_` | Velocity/pressure lower Schur, PETSc SELFP; velocity PREONLY + ASM overlap 1 / ILU(1) (RCM, nonzero shift `1e-3`), pressure PREONLY + BoomerAMG |
 | `StabilizedFEM::NS_` | Velocity/pressure lower Schur, PETSc SELFP; velocity PREONLY + ASM/ILU(0), pressure PREONLY + BoomerAMG |
-| `ImplicitSolidMPM::SM_` | ASM overlap 1; local PREONLY + ILU(1), nonzero shift `1e-3` |
+| `ImplicitSolidMPM::SM_` | Inner FGMRES with ASM overlap 1 and local PREONLY + ILU(1) |
 
 ### Stabilized Fluid
 
@@ -342,10 +342,12 @@ command-line values override them.
 
 ### Implicit Solid
 
-The standalone KSP remains FGMRES and sets restart 200.
-`ImplicitSolidMPM::ConfigurePreconditioner()` selects ASM overlap 1 and PC prefix
-`solid_field_`. Local sub-solves use PREONLY + ILU(1), nonzero shift `1e-3`;
-their option prefix is `-solid_field_sub_*`.
+Standalone implicit MPM and MPM-FEM use outer FGMRES with restart 200.
+`ImplicitSolidMPM::ConfigurePreconditioner()` selects PCKSP with prefix
+`solid_field_`. Inner FGMRES (restart 30, relative tolerance 0.1, maximum
+100 iterations) uses ASM with overlap 1. Each local solve uses PREONLY +
+ILU(1), RCM ordering and a nonzero shift of `1e-3`. Use
+`-solid_field_ksp_sub_*` for the local solver.
 
 PREONLY applies the local PC once; it is distinct from the outer FGMRES.
 Standalone solid uses the shared outer tolerances above. An enclosing physical
