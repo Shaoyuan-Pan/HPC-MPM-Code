@@ -18,17 +18,30 @@
 using namespace implicitmpm;
 
 void ImplicitSolidMPM::ConfigurePreconditioner(CrsMat &mat, PC pc) {
-
     KSPGMRESSetRestart(mat.ksp, 200);
-    PCSetType(pc, PCHYPRE);
-    PCHYPRESetType(pc, "boomeramg");
     PCSetOptionsPrefix(pc, "solid_field_");
-    // Nodal coarsening for elasticity; rows are node-interleaved with block size ndof.
-    PetscOptionsSetValue(nullptr, "-solid_field_pc_hypre_boomeramg_nodal_coarsen", "6");
-    PetscOptionsSetValue(nullptr, "-solid_field_pc_hypre_boomeramg_vec_interp_variant", "2");
-    PCSetFromOptions(pc);
+    PCSetType(pc, PCKSP);
 
-    return;
+    const char *options[][2] = {{"-solid_field_ksp_ksp_type", "fgmres"},
+                                {"-solid_field_ksp_ksp_gmres_cgs_refinement_type", "refine_always"},
+                                {"-solid_field_ksp_ksp_gmres_restart", "30"},
+                                {"-solid_field_ksp_ksp_rtol", "0.1"},
+                                {"-solid_field_ksp_ksp_max_it", "100"},
+                                {"-solid_field_ksp_pc_type", "asm"},
+                                {"-solid_field_ksp_pc_asm_overlap", "1"},
+                                {"-solid_field_ksp_sub_ksp_type", "preonly"},
+                                {"-solid_field_ksp_sub_pc_type", "ilu"},
+                                {"-solid_field_ksp_sub_pc_factor_levels", "1"},
+                                {"-solid_field_ksp_sub_pc_factor_mat_ordering_type", "rcm"},
+                                {"-solid_field_ksp_sub_pc_factor_shift_type", "nonzero"},
+                                {"-solid_field_ksp_sub_pc_factor_shift_amount", "1e-3"}};
+
+    for (const auto &option : options) {
+        PetscBool supplied;
+        PetscOptionsHasName(nullptr, nullptr, option[0], &supplied);
+        if (!supplied) { PetscOptionsSetValue(nullptr, option[0], option[1]); }
+    }
+    PCSetFromOptions(pc);
 }
 
 void ImplicitSolidMPM::UpdateNRIncrement() {

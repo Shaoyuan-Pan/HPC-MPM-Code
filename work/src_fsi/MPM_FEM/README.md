@@ -152,7 +152,7 @@ Both systems use the shared `CrsMat` path; see the
 [shared solver guide](../../../module/solver/README.md).
 
 - Fluid `NS_`: velocity/pressure Schur FieldSplit; velocity ASM/ILU(0), pressure BoomerAMG.
-- Solid `SM_`: ASM with local ILU(1).
+- Solid `SM_` inherits nested FGMRES with ASM and local ILU(1) from `ImplicitSolidMPM`.
 
 `SolveFSISystem()` forces a PC rebuild of both at the start of each time step.
 
