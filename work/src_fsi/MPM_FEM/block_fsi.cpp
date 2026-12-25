@@ -23,12 +23,6 @@
 
 using namespace mpmfemblockfsi;
 
-FSIFluid::FSIFluid(MPMFEMBlockFSI &fsi) : StabilizedFEM(fsi.grid_, fsi.params_), fsi_(fsi) {}
-
-FSISolid::FSISolid(MPMFEMBlockFSI &fsi) : ImplicitSolidMPM(fsi.grid_, fsi.params_), fsi_(fsi) {
-    this->implicit_.integrator_.ode_order = 1;
-}
-
 void MPMFEMBlockFSI::DetectFSIInterface() {
     const ControlMesh &cmesh = this->grid_.cmesh;
 

@@ -17,9 +17,11 @@ class FSIFluid : public stabilizedfem::StabilizedFEM {
 
     /**
      * @brief Bind to the FSI coordinator and share its grid and run parameters.
-     * @param fsi Coordinator owning this sub-solver.
+     * @param fsi    Coordinator owning this sub-solver.
+     * @param grid   Rank grid shared with the solid.
+     * @param params Run parameters shared with the solid.
      */
-    explicit FSIFluid(MPMFEMBlockFSI &fsi);
+    FSIFluid(MPMFEMBlockFSI &fsi, const Grid &grid, const RunParams &params) : StabilizedFEM(grid, params), fsi_(fsi) {}
 
     // ---- Boundary Condition Overrides ----
     // --- For PETSc ---
@@ -51,9 +53,13 @@ class FSISolid : public implicitmpm::ImplicitSolidMPM {
 
     /**
      * @brief Bind to the FSI coordinator and share its grid and run parameters.
-     * @param fsi Coordinator owning this sub-solver.
+     * @param fsi    Coordinator owning this sub-solver.
+     * @param grid   Rank grid shared with the fluid.
+     * @param params Run parameters shared with the fluid.
      */
-    explicit FSISolid(MPMFEMBlockFSI &fsi);
+    FSISolid(MPMFEMBlockFSI &fsi, const Grid &grid, const RunParams &params) : ImplicitSolidMPM(grid, params), fsi_(fsi) {
+        this->implicit_.integrator_.ode_order = 1;
+    }
 
     /// Set the coupling bulk modulus from the first deformable solid material.
     void SetBulkModulus();
@@ -93,7 +99,9 @@ class MPMFEMBlockFSI {
      * @param grid   Grid of this rank, shared by fluid and solid.
      * @param params Run parameters of this run.
      */
-    MPMFEMBlockFSI(const Grid &grid, const RunParams &params) : grid_(grid), params_(params), fluid_(*this), solid_(*this) {}
+    MPMFEMBlockFSI(const Grid &grid, const RunParams &params)
+        : grid_(grid), params_(params), //
+          fluid_(*this, grid, params), solid_(*this, grid, params) {}
 
     std::vector<double> nfsi_force;
 
